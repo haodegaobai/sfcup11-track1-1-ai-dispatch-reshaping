@@ -193,10 +193,14 @@ def main() -> None:
       f"而现状基准是 {base_cur['avg_cycle_match_sec']} 秒。")
     a("")
     if c8["match"] >= base_cur["avg_cycle_match_sec"]:
+        n_win = len(win_ids)
         a(f"> ⚠️ **必须如实写入论文**：若 {c8['window']:.0%} 的时段整体降级为人工，"
           f"匹配周期优势基本消失（{c8['match']} vs 现状 {base_cur['avg_cycle_match_sec']} 秒）。"
-          "这说明 B3 是**止损机制而非提效机制**——它的价值是避免 N 次回退与误派，"
-          "不是在这一情景下仍保持效率。这一条不能藏在附录里。")
+          "这说明 B3 是**止损机制而非提效机制**——"
+          f"它的作用是让该时段的 {n_win} 单不进入逐单回退流程（整段转人工接管），"
+          "而非降低整体回退率："
+          f"本档回退率由 {C[0]['fallback']:.2%} 升至 {c8['fallback']:.2%}，"
+          "是分母构成变化所致。这一条不能藏在附录里。")
     else:
         a(f"> 天气情景下匹配周期升至 {c8['match']} 秒，仍低于现状 {base_cur['avg_cycle_match_sec']} 秒。")
     a("")
