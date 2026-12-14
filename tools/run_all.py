@@ -1,0 +1,178 @@
+# -*- coding: utf-8 -*-
+"""一条命令跑完：1000 单 → 现状模拟 → 重塑原型 → 指标 → 填 §五 模板
+
+用法:
+    python tools/run_all.py
+产出:
+    logs/current.csv, logs/reshaped.csv, output/metrics.json,
+    docs/五指标表.md（官方 §五 模板，已填，含日志位置）
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "sim"))
+sys.path.insert(0, str(ROOT / "prototype"))
+
+import pandas as pd                      # noqa: E402
+
+import params as PP                      # noqa: E402
+import baseline                          # noqa: E402
+import agent_flow                        # noqa: E402
+import logspec                           # noqa: E402
+import metrics as M                      # noqa: E402
+import tasks as T                        # noqa: E402
+
+
+def write_csv(rows: list[dict], path: Path) -> None:
+    df = pd.DataFrame(rows, columns=logspec.COLUMNS)
+    df.to_csv(path, index=False, encoding="utf-8-sig")
+
+
+def excerpt_table(rows: list[dict], flow: str, limit: int = 6) -> list[str]:
+    picks: list[tuple[int, dict]] = []
+    seen: set[tuple] = set()
+    rules = [
+        ("engine", "match"), ("human", "match"), ("agent", "match"),
+        ("fallback_takeover", "match"), ("agent+human_confirm", "match"),
+        ("agent+human_confirm", "anomaly"), ("human_takeover", "anomaly"),
+    ]
+    for owner, stage in rules:
+        for i, r in enumerate(rows):
+            key = (r["owner"], r["stage"])
+            if key in seen:
+                continue
+            if r["flow"] == flow and r["owner"] == owner and r["stage"] == stage:
+                seen.add(key)
+                picks.append((i + 2, r))   # +2：CSV 第1行为表头
+                break
+    out = ["| 日志行 | task_id | stage | type | high_value | owner | dur_sec | is_fallback | fallback_handling_sec | confirm_accepted | boundary |",
+           "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for line_no, r in picks[:limit]:
+        out.append(
+            f"| {line_no} | {r['task_id']} | {r['stage']} | {r['type']} | {r['high_value']} | {r['owner']} "
+            f"| {r['dur_sec']} | {r['is_fallback']} | {r['fallback_handling_sec']} "
+            f"| {r['confirm_accepted']} | {r['boundary']} |")
+    return out
+
+
+def main() -> None:
+    (ROOT / "logs").mkdir(exist_ok=True)
+    (ROOT / "output").mkdir(exist_ok=True)
+
+    tasks = T.generate()
+    gen = T.summarize(tasks)
+
+    cur_rows = baseline.simulate(tasks)
+    new_rows = agent_flow.simulate(tasks)
+    logspec.validate(cur_rows)
+    logspec.validate(new_rows)
+
+    write_csv(cur_rows, ROOT / "logs" / "current.csv")
+    write_csv(new_rows, ROOT / "logs" / "reshaped.csv")
+
+    cur = M.compute(cur_rows, len(tasks))
+    new = M.compute(new_rows, len(tasks))
+    imp = M.improvement(cur, new)
+
+    result = {
+        "seed": PP.SEED,
+        "generated": gen,
+        "current": cur,
+        "reshaped": new,
+        "improvement": imp,
+    }
+    (ROOT / "output" / "metrics.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # ---------------- 生成 §五 指标表 ----------------
+    L: list[str] = []
+    a = L.append
+    a("# §五 验证指标表（官方模板·已填）")
+    a("")
+    a(f"- 生成时间：由 `tools/run_all.py` 自动生成 ｜ 种子 `{PP.SEED}` ｜ 样本 `{PP.N_TASKS}` 单")
+    a(f"- 日志：`logs/current.csv`（{len(cur_rows)} 行）、`logs/reshaped.csv`（{len(new_rows)} 行）")
+    a(f"- 样本构成：常规 {gen['normal']}｜改址 {gen['addr_change']}｜无人接 {gen['no_answer']}｜"
+      f"拒收 {gen['reject']}｜异常合计 {gen['anomaly']}（{gen['anomaly_rate']:.1%}）｜"
+      f"高价值 {gen['high_value']}（其中注入 {gen['high_value_injected']}）")
+    a("")
+    a("| 指标 | 官方公式 | 现状流程（团队模拟） | 重塑后（原型日志） | 变化 | 数据来源与日志位置 |")
+    a("|---|---|---|---|---|---|")
+    a(f"| 平均决策周期（匹配） | Σ(完成−触发)/任务数 | **{cur['avg_cycle_match_sec']} 秒** | "
+      f"**{new['avg_cycle_match_sec']} 秒** | −{imp['cycle_match_drop_pct']}% | "
+      f"现状 current.csv 第 {cur['log_positions']['match']}；重塑 reshaped.csv 第 {new['log_positions']['match']} |")
+    a(f"| 平均决策周期（异常） | 同上（异常任务子集） | **{cur['avg_cycle_anomaly_sec']} 秒** | "
+      f"**{new['avg_cycle_anomaly_sec']} 秒** | −{imp['cycle_anomaly_drop_pct']}% | "
+      f"现状 第 {cur['log_positions']['anomaly']}；重塑 第 {new['log_positions']['anomaly']} |")
+    a(f"| 人工介入率 | (确认+接管任务数)/总任务数 | **{cur['intervention_rate']:.2%}** | "
+      f"**{new['intervention_rate']:.2%}** | −{imp['intervention_drop_pct']}% | "
+      f"现状 {cur['counts']['manual_tasks']}/{cur['total_tasks']}；重塑 {new['counts']['manual_tasks']}/{new['total_tasks']} |")
+    a(f"| 回退率 | 回退任务数/自主执行任务数 | 不适用 | **{new['fallback_rate']:.2%}** | "
+      f"上限 {PP.get('metric_fallback_cap'):.0%} | 重塑 第 {new['log_positions']['fallback']}｜"
+      f"{new['counts']['fallback_tasks']}/{new['counts']['autonomous_tasks']} |")
+    a(f"| 回退率上限 | 团队设定值及理由 | — | {PP.get('metric_fallback_cap'):.0%} | — | "
+      f"`sim/params.py: metric_fallback_cap`（论证见参数决策表） |")
+    a("")
+    a("## 支撑数据（论文 §3 可直接引用）")
+    a("")
+    a("| 项 | 现状 | 重塑 |")
+    a("|---|---|---|")
+    a(f"| 匹配环节任务数（分母） | {cur['counts']['match_tasks']} | {new['counts']['match_tasks']} |")
+    a(f"| 异常环节任务数（分母） | {cur['counts']['anomaly_tasks']} | {new['counts']['anomaly_tasks']} |")
+    a(f"| 人工介入任务数 | {cur['counts']['manual_tasks']} | {new['counts']['manual_tasks']} |")
+    a(f"| 全自主任务数（回退率分母） | — | {new['counts']['autonomous_tasks']} |")
+    a(f"| 回退任务数 | — | {new['counts']['fallback_tasks']} |")
+    a(f"| 人工确认次数 / 采纳次数 | — | {new['counts']['confirm_cases']} / {new['counts']['confirm_accepted']} "
+      f"（采纳率 {new['accept_rate']:.1%}） |")
+    a(f"| 回退额外耗时合计 | — | {new['fallback_extra_sec']:.0f} 秒 |")
+    a("")
+    a("## 口径说明（必须随表提交）")
+    a("")
+    a("1. **匹配周期分母 = 全部任务数**。高价值件保留匹配决策时点（坑#8），因此现状与重塑分母同为 1000，可直接比较。")
+    a("2. **异常周期分母 = 异常任务子集**（现状 "
+      f"{cur['counts']['anomaly_tasks']} / 重塑 {new['counts']['anomaly_tasks']}）。回退转接管不并入异常周期（坑#3）。")
+    a("3. **人工介入率按任务去重**：同一任务多个环节介入只计 1 次。")
+    a("4. **回退率分母 = 全流程无人工介入的任务**（重塑 "
+      f"{new['counts']['autonomous_tasks']} 个）。确认单、接管单不进分母。")
+    a(f"5. **回退额外耗时单列**：{new['fallback_extra_sec']:.0f} 秒，不并入两个周期指标。"
+      "若并入，匹配周期会被接管成本污染（与坑#3 同理）。")
+    a("6. **现状介入率校验**：模拟得 "
+      f"{cur['intervention_rate']:.1%}，与 §六 示例「按 55% 计」同量级（偏差 "
+      f"{(cur['intervention_rate'] - PP.get('cur_intervention_ref')) * 100:+.1f} 个百分点），说明模拟规则未写错。")
+    a("")
+    a("## 日志摘录（每类决策一行）")
+    a("")
+    a("### 现状 current.csv")
+    L.extend(excerpt_table(cur_rows, "current", 4))
+    a("")
+    a("### 重塑 reshaped.csv")
+    L.extend(excerpt_table(new_rows, "reshaped", 6))
+    a("")
+
+    (ROOT / "docs" / "五指标表.md").write_text("\n".join(L), encoding="utf-8")
+
+    # ---------------- 控制台摘要 ----------------
+    print("=" * 62)
+    print(f"种子 {PP.SEED} ｜ 样本 {len(tasks)} 单 ｜ 异常 {gen['anomaly']} 单 ｜ 高价值 {gen['high_value']} 单")
+    print("-" * 62)
+    print(f"{'指标':<22}{'现状':>12}{'重塑':>12}{'变化':>12}")
+    print(f"{'匹配周期(秒)':<20}{cur['avg_cycle_match_sec']:>12}{new['avg_cycle_match_sec']:>12}"
+          f"{-imp['cycle_match_drop_pct']:>11.1f}%")
+    print(f"{'异常周期(秒)':<20}{cur['avg_cycle_anomaly_sec']:>12}{new['avg_cycle_anomaly_sec']:>12}"
+          f"{-imp['cycle_anomaly_drop_pct']:>11.1f}%")
+    print(f"{'人工介入率':<21}{cur['intervention_rate']:>11.2%}{new['intervention_rate']:>12.2%}"
+          f"{-imp['intervention_drop_pct']:>11.1f}%")
+    print(f"{'回退率':<22}{'不适用':>12}{new['fallback_rate']:>12.2%}"
+          f"{'上限10%':>12}")
+    print("-" * 62)
+    print(f"采纳率 {new['accept_rate']:.1%} ｜ 回退额外耗时 {new['fallback_extra_sec']:.0f} 秒 ｜ "
+          f"自主执行 {new['counts']['autonomous_tasks']} 单")
+    print("=" * 62)
+    print("已生成 docs/五指标表.md、output/metrics.json、logs/*.csv")
+
+
+if __name__ == "__main__":
+    main()

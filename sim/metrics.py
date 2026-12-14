@@ -1,0 +1,90 @@
+# -*- coding: utf-8 -*-
+"""从日志长表计算 §五 四项指标（唯一口径实现，禁止在别处另写一套）"""
+from __future__ import annotations
+
+import pandas as pd
+
+from logspec import MANUAL_OWNERS
+
+
+def to_frame(rows: list[dict]) -> pd.DataFrame:
+    df = pd.DataFrame(rows)
+    df.insert(0, "log_line", range(2, len(df) + 2))  # CSV 行号（含表头，第1行为表头）
+    return df
+
+
+def compute(rows: list[dict], total_tasks: int) -> dict:
+    df = to_frame(rows)
+    m = df[df.stage == "match"]
+    a = df[df.stage == "anomaly"]
+
+    # 1) 匹配周期：全部任务的匹配环节
+    cycle_match = float(m.dur_sec.sum() / m.task_id.nunique())
+
+    # 2) 异常周期：仅异常任务子集（分母=出现异常环节的任务数）
+    cycle_anomaly = float(a.dur_sec.sum() / a.task_id.nunique()) if len(a) else 0.0
+
+    # 3) 人工介入率：按任务去重
+    manual_tasks = set(df.loc[df.owner.isin(MANUAL_OWNERS), "task_id"])
+    intervention = len(manual_tasks) / total_tasks
+
+    # 4) 回退率：分母=「由智能体自主决策」的任务（含后来被回退的）
+    #    判据看匹配环节：owner=agent 且非异常（异常单必经人工确认），或已被回退
+    #    高价值件 owner=agent+human_confirm，天然不进分母（§五：确认单不进分母）
+    m_idx = m.set_index("task_id")
+    auto_ids = set(m_idx.index[(m_idx.owner == "agent") & (m_idx.type == "normal")])
+    auto_ids |= set(m_idx.index[m_idx.owner == "fallback_takeover"])
+    fb_rows = df[(df.is_fallback) & (df.owner == "fallback_takeover")]
+    fallback_tasks = set(fb_rows.task_id)
+    assert fallback_tasks <= auto_ids, "回退任务必须属于自主执行集合"
+    fallback = len(fallback_tasks) / len(auto_ids) if auto_ids else 0.0
+    auto_tasks = auto_ids
+
+    # 辅助：采纳率与回退额外成本
+    conf = df[df.confirm_accepted.notna()]
+    accept = float(conf.confirm_accepted.sum() / len(conf)) if len(conf) else None
+    fb_extra = float(df.fallback_handling_sec.sum())
+
+    def lines(mask) -> str:
+        if not len(df[mask]):
+            return "无"
+        idx = df[mask].log_line
+        return f"{idx.min()}–{idx.max()}（共 {len(idx)} 行）"
+
+    return {
+        "total_tasks": total_tasks,
+        "avg_cycle_match_sec": round(cycle_match, 3),
+        "avg_cycle_anomaly_sec": round(cycle_anomaly, 3),
+        "intervention_rate": round(intervention, 4),
+        "fallback_rate": round(fallback, 4),
+        "accept_rate": None if accept is None else round(accept, 4),
+        "fallback_extra_sec": round(fb_extra, 1),
+        "counts": {
+            "match_tasks": int(m.task_id.nunique()),
+            "anomaly_tasks": int(a.task_id.nunique()),
+            "manual_tasks": len(manual_tasks),
+            "autonomous_tasks": len(auto_tasks),
+            "fallback_tasks": len(fallback_tasks),
+            "confirm_cases": int(len(conf)),
+            "confirm_accepted": int(conf.confirm_accepted.sum()) if len(conf) else 0,
+            "engine_tasks": int(df.loc[df.owner == "engine", "task_id"].nunique()),
+            "agent_only_tasks": len(auto_tasks),
+        },
+        "log_positions": {
+            "match": lines(df.stage == "match"),
+            "anomaly": lines(df.stage == "anomaly"),
+            "manual": lines(df.owner.isin(MANUAL_OWNERS)),
+            "fallback": lines(df.is_fallback),
+            "confirm": lines(df.confirm_accepted.notna()),
+        },
+    }
+
+
+def improvement(cur: dict, new: dict) -> dict:
+    def drop(a: float, b: float) -> float:
+        return round((a - b) / a * 100, 1) if a else 0.0
+    return {
+        "cycle_match_drop_pct": drop(cur["avg_cycle_match_sec"], new["avg_cycle_match_sec"]),
+        "cycle_anomaly_drop_pct": drop(cur["avg_cycle_anomaly_sec"], new["avg_cycle_anomaly_sec"]),
+        "intervention_drop_pct": drop(cur["intervention_rate"], new["intervention_rate"]),
+    }

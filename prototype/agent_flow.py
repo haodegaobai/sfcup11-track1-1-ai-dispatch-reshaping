@@ -1,0 +1,102 @@
+# -*- coding: utf-8 -*-
+"""重塑后原型：智能体自主执行 → 人工确认 → 人工接管 三级边界
+
+边界规则（与 docs/边界规则表.md 的编号一致）
+--------------------------------------------
+B0  无边界触发            → 智能体自主执行
+B1  高价值件（≥5000元）    → 保留匹配时点，智能体出首推 + 人工确认（禁止自主执行）
+B3  天气全局事件（情景）   → 全局降级，整批转人工接管
+B5  准确率校验未通过       → 自主执行后回退 → 人工接管
+B6  异常类型（改址/无人接/拒收）→ 智能体生成方案 + 人工确认；确认被拒则转接管
+
+口径要点（论文 §3 必须写）
+--------------------------
+1. 回退耗时 `fallback_handling_sec` 单列，**不并入**匹配/异常周期（与坑#3 同构）。
+   若并入，匹配周期会被接管成本污染，反映的不再是"决策速度"。
+2. 采纳被拒 ≠ 回退：采纳失败发生在"人工确认"分支，不计入回退率分母。
+3. 回退率分母 = "全流程无人工介入"的任务（owner 全为 agent）。
+4. 高价值件保留匹配时点（坑#8），因此匹配周期分母与现状一致，均为全部任务。
+"""
+from __future__ import annotations
+
+import random
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sim"))
+
+import params as PP            # noqa: E402
+from logspec import row        # noqa: E402
+from tasks import Task         # noqa: E402
+
+FLOW = "reshaped"
+TICK = 0.5
+
+
+def simulate(tasks: list[Task], seed: int = PP.SEED,
+             weather_window: float = 0.0) -> list[dict]:
+    """weather_window: 全局天气事件影响的连续任务比例（0 表示关闭）。"""
+    rnd = random.Random(seed + 2)
+    ai_match = PP.get("ai_match_sec")
+    ai_anom = PP.get("ai_anomaly_sec")
+    confirm = PP.get("ai_confirm_sec")
+    takeover = PP.get("ai_takeover_sec")
+    accuracy = PP.get("ai_accuracy")
+    accept = PP.get("ai_accept_rate")
+
+    # 天气全局事件的连续窗口（B3）：整段降级为人工接管
+    weather_ids: set[int] = set()
+    if weather_window > 0:
+        k = max(1, int(len(tasks) * weather_window))
+        start = rnd.randrange(0, max(1, len(tasks) - k))
+        weather_ids = {tasks[i].task_id for i in range(start, start + k)}
+
+    rows: list[dict] = []
+    for t in tasks:
+        t0 = (t.task_id - 1) * TICK
+        note = "injected_high_value" if t.injected else ""
+
+        # ---------- B3 全局天气事件：整段降级 ----------
+        if t.task_id in weather_ids:
+            rows.append(row(t.task_id, FLOW, "match", t.type, t.high_value,
+                            "human_takeover", t0, takeover, boundary="B3",
+                            note=(note + ";weather_global_event").strip(";")))
+            if t.is_anomaly:
+                rows.append(row(t.task_id, FLOW, "anomaly", t.type, t.high_value,
+                                "human_takeover", t0 + takeover, takeover, boundary="B3"))
+            continue
+
+        # ---------- B1 高价值件：保留匹配时点 + 人工智能确认 ----------
+        if t.high_value:
+            ok = rnd.random() < accept
+            dur = ai_match + confirm + (0 if ok else takeover)
+            rows.append(row(t.task_id, FLOW, "match", t.type, t.high_value,
+                            "agent+human_confirm", t0, dur,
+                            confirm_accepted=ok, boundary="B1", note=note))
+            if t.is_anomaly:
+                rows.append(row(t.task_id, FLOW, "anomaly", t.type, t.high_value,
+                                "human_takeover", t0 + dur, takeover, boundary="B1"))
+            continue
+
+        # ---------- B6 异常：智能体生成 + 人工确认 ----------
+        if t.is_anomaly:
+            rows.append(row(t.task_id, FLOW, "match", t.type, t.high_value,
+                            "agent", t0, ai_match, boundary="B6"))
+            ok = rnd.random() < accept
+            dur = ai_anom + confirm + (0 if ok else takeover)
+            rows.append(row(t.task_id, FLOW, "anomaly", t.type, t.high_value,
+                            "agent+human_confirm", t0 + ai_match, dur,
+                            confirm_accepted=ok, boundary="B6",
+                            note="" if ok else "confirm_rejected"))
+            continue
+
+        # ---------- B0 常规：自主执行，B5 校验失败则回退 ----------
+        if rnd.random() < accuracy:
+            rows.append(row(t.task_id, FLOW, "match", t.type, t.high_value,
+                            "agent", t0, ai_match, boundary="B0", note=note))
+        else:
+            rows.append(row(t.task_id, FLOW, "match", t.type, t.high_value,
+                            "fallback_takeover", t0, ai_match,
+                            is_fallback=True, fallback_reason="accuracy_check_failed",
+                            fallback_handling_sec=takeover, boundary="B5", note=note))
+    return rows
