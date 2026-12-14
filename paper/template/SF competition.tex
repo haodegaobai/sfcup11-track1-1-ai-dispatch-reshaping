@@ -1,0 +1,112 @@
+% !TEX program = xelatex
+% SF competition 论文模板
+% SF competition 赛事版式；模板来源与许可见 SOURCE_NOTICE.txt。
+%
+% 将本文件与 sfcompetition.cls 放在同一目录。使用 XeLaTeX 编译两遍。
+% 命令行：xelatex "SF competition.tex" （重复一次）
+% Overleaf：上传两个源文件，选择 SF competition.tex 为主文件，编译器选 XeLaTeX。
+%
+% 将主要结果概括与论文合并提交为一份 PDF。
+% 首页为主要结果概括，限一页。次页开始的论文最多 20 页，
+% 含论文首页、摘要、正文、图表和附录。参考文献另起一页，不计入 20 页。
+% 纸张为 A4，四边页边距 25.4 mm，正文 11 pt，1.5 倍行距。
+% 方括号中的说明为填写提示，提交前用实际内容替换。
+\documentclass[sf,nonblindrev,oneside]{sfcompetition}
+\usepackage[a4paper,margin=25.4mm]{geometry}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\usepackage{natbib}
+\usepackage[hidelinks,unicode]{hyperref}
+
+% 优先使用仿宋和 Times New Roman。缺失时使用 TeX Live 随附的同类字形。
+\IfFontExistsTF{Times New Roman}
+  {\setmainfont{Times New Roman}\setsansfont{Times New Roman}}
+  {\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,
+     BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]%
+   \setsansfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,
+     BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]}
+\IfFontExistsTF{FangSong}
+  {\setCJKmainfont[AutoFakeBold=2]{FangSong}%
+   \setCJKsansfont[AutoFakeBold=2]{FangSong}}
+  {\setCJKmainfont[Script=Default,AutoFakeBold=2]{FandolFang-Regular.otf}%
+   \setCJKsansfont[Script=Default,AutoFakeBold=2]{FandolFang-Regular.otf}}
+
+\OneAndAHalfSpacedXI
+\raggedbottom
+\setlength{\parindent}{2em}
+\bibpunct[, ]{(}{)}{,}{a}{}{,}
+\providecommand{\newblock}{\ }
+\renewcommand{\bibsection}{\section*{参考文献}}
+\renewcommand{\bibfont}{\normalsize}
+\setlength{\bibsep}{0pt}
+\urlstyle{same}
+\hypersetup{pdftitle={SF competition}}
+
+\newcommand{\papertitle}{填写论文题目}
+\newcommand{\problemnumber}{填写赛题编号}
+
+\begin{document}
+\pagestyle{plain}
+\thispagestyle{plain}
+
+% 第 1 页 主要结果概括
+\begin{center}
+  {\bfseries\fontsize{18}{25}\selectfont SF competition\par}
+  \vspace{0.5em}
+  {\bfseries\fontsize{15}{21}\selectfont 主要结果概括\par}
+  \vspace{0.5em}
+  \papertitle\quad（\problemnumber）
+\end{center}
+
+\section*{问题与方法}
+[用简短的文字说明要解决的业务问题、分析对象，以及采用的模型或研究方法。]
+
+\section*{主要结果}
+[列出最重要的发现、模型结果或方案。可量化的结果请注明单位、统计口径及比较基线。]
+
+\section*{验证与结论}
+[说明主要结论如何得到验证，并指出适用条件或对业务决策的启示。]
+
+\bigskip
+\noindent\textbf{模板说明（提交前删除）}\quad
+首页为一页主要结果概括。次页起为论文，含论文首页、摘要、正文、图表和附录，合计不超过 20 页。参考文献另起一页，不计入 20 页。全文使用 A4 纸张，四边页边距均为 2.54 cm，正文 11 pt，1.5 倍行距。
+
+\noindent 中文用仿宋，英文和数字用 Times New Roman。模板支持 TeX Live 随附的替代字体。
+
+% 第 2 页起 论文
+\clearpage
+\begin{center}
+  {\bfseries\fontsize{16}{22}\selectfont \papertitle\par}
+  \vspace{0.4em}
+  \problemnumber
+\end{center}
+
+\noindent\textbf{摘要}\quad [概述研究问题、所用方法、主要结果和结论。]
+
+\noindent\textbf{关键词}\quad [填写与论文内容相关的关键词。]
+
+\section{问题分析}
+[界定研究对象、目标与关键约束，说明使用的数据及其来源。]
+
+\section{研究方法或方案}
+[描述关键假设、模型或分析步骤。给出足够的信息，使读者能理解并复核结果。]
+
+\section{结果与验证}
+[报告主要结果，说明验证方法、比较基线和适用条件。需要时使用编号图表展示结果。]
+
+\section{结论}
+[概括结论，说明适用范围与局限。]
+
+% 有附录时保留此节。附录页计入论文 20 页上限。
+\section*{附录}
+[放置需要随论文阅读的补充推导、数据说明或实验结果。]
+
+% 参考文献另起一页。替换示例条目，正文中使用 \citet 或 \citep 引用。
+\clearpage
+\begin{thebibliography}{9}
+\bibitem[作者(年份)]{sf-reference}
+作者. 年份. 文献题名. 期刊或出版社.
+% 将上方占位条目替换为论文实际引用的文献。
+\end{thebibliography}
+
+\end{document}

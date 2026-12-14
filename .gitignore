@@ -1,0 +1,36 @@
+# ---- 数据（合规：官方材料不入库） ----
+data/
+!data/README.md
+
+# ---- 运行产物 ----
+logs/*.csv
+logs/*.jsonl
+output/
+*.log
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# ---- LaTeX ----
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+paper/build/
+
+# ---- 编辑器/系统 ----
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+~$*
+.DS_Store
