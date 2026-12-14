@@ -155,10 +155,41 @@ def main() -> None:
     for x in C:
         a(f"| {x['window']:.0%} | {x['match']} | {x['interv']:.2%} | {x['fallback']:.2%} | {x['manual']} |")
     c8 = C[-1]
+    # 方向由数据判断，禁止硬编码"略降/不放大"（审计 N-1：旧句与实测相反）
+    fb_delta = (c8["fallback"] - C[0]["fallback"]) * 100
+    fb_dir = "上升" if fb_delta > 1e-12 else ("下降" if fb_delta < -1e-12 else "持平")
+    fb_move = {"上升": "上移", "下降": "下移", "持平": "不变"}[fb_dir]
+
+    # 构成核对：天气窗口内任务整段转人工，其匹配行 owner=human_takeover，
+    # 既不进回退率分子也不进分母。故比率方向取决于"被移出段"与"剩余样本"的回退率高低。
+    # 这里用基准运行的同一批任务复算两段回退率，方向解释由数据决定，不写死。
+    base_rows = agent_flow.simulate(TASKS)
+    win_rows = agent_flow.simulate(TASKS, weather_window=c8["window"])
+    win_ids = {r["task_id"] for r in win_rows if "weather_global_event" in (r.get("note") or "")}
+
+    def fb_counts(rows: list[dict]) -> tuple[int, int]:
+        """(自主决策任务数, 其中回退数)，口径与 metrics.py 一致。"""
+        auto = [r for r in rows if r["stage"] == "match"
+                and ((r["owner"] == "agent" and r["type"] == "normal")
+                     or r["owner"] == "fallback_takeover")]
+        return len(auto), sum(1 for r in auto if r["is_fallback"])
+
+    in_auto, in_fb = fb_counts([r for r in base_rows if r["task_id"] in win_ids])
+    out_auto, out_fb = fb_counts([r for r in base_rows if r["task_id"] not in win_ids])
+    in_rate = in_fb / in_auto if in_auto else 0.0
+    out_rate = out_fb / out_auto if out_auto else 0.0
+    comp_word = "低于" if in_rate < out_rate else ("高于" if in_rate > out_rate else "等于")
+
     a("")
     a(f"**读数（数据驱动）**：回退率由 {C[0]['fallback']:.2%} 变为 {c8['fallback']:.2%}"
-      "（整段转人工后不再逐单回退，故略降）；"
-      f"但匹配周期由 {C[0]['match']} 升到 **{c8['match']} 秒**，"
+      f"（{fb_dir} {abs(fb_delta):.2f} 个百分点）。"
+      "方向不是机制改善，而是**分母的构成变化**：天气窗口内的任务整段转人工，"
+      "其匹配行 owner 为 human_takeover，既不进回退率分子、也不进分母。"
+      f"被移出的 {in_auto} 个自主任务在基准运行中回退率 {in_rate:.2%}，"
+      f"{comp_word}剩余 {out_auto} 个任务在基准中的 {out_rate:.2%}，"
+      f"故剩余样本的比率{fb_move}。窗口位置由独立随机流固定，换位置时方向可能不同，"
+      "不宜把本档方向当作普遍规律。"
+      f"匹配周期由 {C[0]['match']} 升到 **{c8['match']} 秒**，"
       f"而现状基准是 {base_cur['avg_cycle_match_sec']} 秒。")
     a("")
     if c8["match"] >= base_cur["avg_cycle_match_sec"]:
@@ -312,7 +343,9 @@ def main() -> None:
     a(f"3. **现状基线没有被做低**：即使取「人工 {b_min['manual']} 秒 + 引擎 {b_min['ratio']:.0%}」"
       f"这一对现状最有利的组合，匹配周期降幅仍有 {b_min['drop_match']}%。")
     a(f"4. **兜底机制是止损不是提效**：8% 时段整体降级时，匹配周期回到 {c8['match']} 秒"
-      f"（现状 {base_cur['avg_cycle_match_sec']} 秒），效率优势消失，但换来回退率不放大。"
+      f"（现状 {base_cur['avg_cycle_match_sec']} 秒），效率优势消失；"
+      f"回退率同期由 {C[0]['fallback']:.2%} {fb_dir}到 {c8['fallback']:.2%}，"
+      "但这是窗口任务退出分母造成的构成变化，不是兜底降低了失败率本身。"
       "论文须如实呈现该边界，不得只报 0% 天气情景。")
     a(f"5. **熔断不是降回退率的工具**：≥3 次档触发 {d_best['frozen']} 单转人工后，"
       f"回退率由 {d0['fallback']:.2%} 变为 {d_best['fallback']:.2%}（冻结单退出分母、分子不变），"
