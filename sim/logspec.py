@@ -19,6 +19,9 @@ BOUNDARIES = {"B0", "B1", "B2", "B3", "B4", "B5", "B6"}
 TYPES = {"normal", "addr_change", "no_answer", "reject"}
 EPS = 1e-9
 
+# 日志校验项计数（与论文 §3.3「15 项」一致；增删检查时必须同步更新论文与本文档）
+CHECK_COUNT = 15
+
 
 def row(task_id: int, flow: str, stage: str, type_: str, high_value: bool,
         owner: str, t_trigger: float, dur: float, *,

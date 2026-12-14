@@ -34,7 +34,8 @@ def fmt_range(p: dict) -> str:
     if p.get("low") is None:
         return "—"
     low, high = p["low"], p["high"]
-    if isinstance(low, float) and isinstance(high, float) and (low < 1 or high < 1):
+    # 只有单位是占比才按百分比渲染；早前按 low<1 判断，把 0.5–2.0 秒渲染成 50%–200%（审计 L3）
+    if p.get("unit") in {"占比", "比例"}:
         return f"{low:.1%} – {high:.1%}"
     return f"{low} – {high}"
 
@@ -53,6 +54,16 @@ RULE_CN = {
     "scenario_switch": "情景开关",
     "team_set": "团队设定",
 }
+
+# 敏感性覆盖映射（真源在 sim/params.py，审计 M4：避免两处真源）
+COVERAGE = PP.SENS_COVERAGE
+UNCOVER_REASON = PP.SENS_UNCOVERED_REASON
+
+
+def coverage_of(p: dict) -> str:
+    if p.get("sens") is None:
+        return "—"
+    return COVERAGE.get(p["id"], "未覆盖（见表尾）")
 
 
 def main() -> None:
@@ -82,11 +93,11 @@ def main() -> None:
             current = g
             a(f"## {g}")
             a("")
-            a("| 参数 | 区间 | 取值 | 规则 | 敏感性档 | 假设 | 状态 |")
-            a("|---|---|---|---|---|---|---|")
+            a("| 参数 | 区间 | 取值 | 规则 | 敏感性档 | 覆盖 | 假设 | 状态 |")
+            a("|---|---|---|---|---|---|---|---|")
         sens = "—" if not p.get("sens") else " / ".join(str(s) for s in p["sens"])
         a(f"| {p['name']}<br>`{p['id']}` | {fmt_range(p)} | **{fmt_value(p)}** {p['unit'] if p['unit'] != '—' else ''} "
-          f"| {RULE_CN[p['rule']]} | {sens} | {'是' if p['assumption'] else '否'} | {p['status']} |")
+          f"| {RULE_CN[p['rule']]} | {sens} | {coverage_of(p)} | {'是' if p['assumption'] else '否'} | {p['status']} |")
     a("")
 
     a("## 取值理由（逐条，论文脚注可直接引用）")
@@ -106,6 +117,16 @@ def main() -> None:
         for i in issues:
             a(f"- [ ] {i}")
         a("")
+
+    a("## 敏感性覆盖说明")
+    a("")
+    a("已执行组见 `docs/敏感性分析.md`（A 准确率×采纳率、B 现状侧、C 天气、D 熔断、E 临界准确率、F 时间参数）。")
+    a("下列参数带建议档位但未做独立扫描：")
+    a("")
+    for p in PP.PARAMS:
+        if p.get("sens") and p["id"] not in COVERAGE:
+            a(f"- `{p['id']}`（{p['name']}）：{UNCOVER_REASON.get(p['id'], '见参数说明')}")
+    a("")
 
     out = ROOT / "docs" / "参数取值决策表.md"
     out.parent.mkdir(parents=True, exist_ok=True)

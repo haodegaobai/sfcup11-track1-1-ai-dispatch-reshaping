@@ -124,10 +124,10 @@ PARAMS: list[dict] = [
 
     dict(id="cur_confirm_steps", name="人工确认环节数量（现状流程）", unit="个/单",
          src="数据包·现状调度规则 第5行", low=1, high=2, value=1,
-         rule="midpoint", sens=[1, 2], status="confirmed",
-         reason="取区间下界 1（而非中值 1.5，因环节数是整数）。取 1 是保守选择："
-                "低估现状的人工环节数会低估现状工作量，从而低估改善幅度，"
-                "对结论不利，属于可辩护的保守建模。",
+         rule="team_set", sens=[1, 2], status="confirmed",
+         reason="环节数是整数，区间 [1,2] 无整数中值，故按 team_set 登记并说明："
+                "取区间下界 1 是保守选择——低估现状人工环节数会低估现状工作量，"
+                "从而低估改善幅度，对结论不利。该参数仅用于文档记录，未接入模拟。",
          assumption=True),
 
     dict(id="cur_intervention_ref", name="人工介入率（现状·校验值）", unit="占比",
@@ -145,10 +145,10 @@ PARAMS: list[dict] = [
          assumption=False),
 
     dict(id="ai_anomaly_sec", name="智能体调度决策耗时（异常重调度）", unit="秒/件",
-         src="数据包·智能体能力 第2行", low=3, high=10, value=6,
-         rule="midpoint", sens=[3, 6, 10], status="confirmed",
-         reason="取中值 6 秒/件。§六 未给该值，故按坑#7 取中值并标团队假设；"
-                "敏感性分析给 3 与 10 两档。",
+         src="数据包·智能体能力 第2行", low=3, high=10, value=6.5,
+         rule="midpoint", sens=[3, 6.5, 10], status="confirmed",
+         reason="§六 未给该值，按坑#7 取区间中值 **6.5** 秒/件（不是 6——审计 M3 指出原值"
+                "与'中值'表述不符，已改为真中值）。敏感性档取区间下界 3、本值 6.5、上界 10。",
          assumption=True),
 
     dict(id="ai_accept_rate", name="智能体建议采纳率", unit="占比",
@@ -160,11 +160,12 @@ PARAMS: list[dict] = [
 
     dict(id="ai_accuracy", name="智能体自主执行准确率", unit="占比",
          src="数据包·智能体能力 第4行（要求团队设定并论证）", low=0.90, high=0.97, value=0.93,
-         rule="midpoint", sens=[0.90, 0.93, 0.97], status="confirmed",
-         reason="取中值 93%。数据包原文要求「团队须设定并论证」，因此论文必须给出论证："
-                "①93% 落在区间内且非上界，属保守；②该值直接决定回退率（1-93%=7%），"
-                "低于 10% 上限，留有 3 个百分点余量；③敏感性分析覆盖 90%（回退率10%，"
-                "恰好触顶）与 97%（回退率3%）。",
+         rule="team_set", sens=[0.90, 0.93, 0.97], status="confirmed",
+         reason="官方原文要求「团队须设定并论证」，故按 team_set 登记（审计 M3：原 rule=midpoint "
+                "但取值 93% 并非中值 93.5%，表述失准）。论证：①93% 位于区间内、取整便于表述；"
+                "②模拟回退率 7.52%，低于 10% 上限；③0.5 个百分点步长扫描显示使回退率 ≤10% 的"
+                "最低准确率为 90.0%，官方下界 90% 对应 9.59%、仅低于上限 0.41 个百分点（压线），"
+                "93% 留约 2.5 个百分点余量；④敏感性覆盖 90%（压线）、93%、97%。",
          assumption=True),
 
     dict(id="ai_confirm_sec", name="人工确认耗时", unit="秒/单",
@@ -229,6 +230,29 @@ PARAMS: list[dict] = [
 
 # ---------------------------------------------------------------- 便捷访问
 P: dict = {p["id"]: p["value"] for p in PARAMS}
+
+# 敏感性覆盖映射：参数 id → 组号（与 tools/sensitivity.py 一致）。
+# 放在真源里，避免生成器与敏感性脚本各存一份导致漂移（审计 M4）。
+SENS_COVERAGE: dict[str, str] = {
+    "ai_accuracy": "A 组",
+    "ai_accept_rate": "A 组",
+    "cur_match_manual_sec": "B 组",
+    "cur_engine_ratio": "B 组",
+    "anom_weather": "C 组",
+    "metric_fallback_cap": "E 组（上限基准）",
+    "ai_match_sec": "F 组",
+    "ai_anomaly_sec": "F 组",
+    "ai_confirm_sec": "F 组",
+    "ai_takeover_sec": "F 组",
+    "cur_engine_sec": "F 组",
+    "cur_anomaly_manual_sec": "F 组",
+}
+
+SENS_UNCOVERED_REASON: dict[str, str] = {
+    "scene_anomaly_total": "改变它会重抽任务集，破坏与现状『同一批任务』的对比；异常周期是子集内均值，"
+                           "异常率只改变子集规模、不改变分环节决策时长，故不做重抽样敏感性",
+    "cur_confirm_steps": "现状流程的文档记录项，未接入模拟（模拟只按引擎/人工二分支），不影响四项指标",
+}
 
 
 def get(pid: str):

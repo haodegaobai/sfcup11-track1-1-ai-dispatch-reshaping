@@ -106,8 +106,11 @@ def main() -> None:
     a("")
     a(f"**读数（数据驱动）**：回退率取值区间 **{best['fallback']:.2%} – {worst['fallback']:.2%}**；"
       f"低于上限的组 {len(A) - len(over)}/{len(A)}。{over_txt}"
-      "匹配周期在 A 组内**恒为常数**——因为准确率/采纳率只改变走哪条分支，不改变 agent 分支本身的 1.5 秒耗时；"
-      "采纳率只影响异常周期（否决 → 接管 75 秒），不影响匹配周期。")
+      f"匹配周期 {min(x['match'] for x in A)}–{max(x['match'] for x in A)} 秒"
+      f"（降幅 {min((base_cur['avg_cycle_match_sec'] - x['match']) / base_cur['avg_cycle_match_sec'] * 100 for x in A):.1f}%–"
+      f"{max((base_cur['avg_cycle_match_sec'] - x['match']) / base_cur['avg_cycle_match_sec'] * 100 for x in A):.1f}%）——"
+      "波动来自高价值件（至多 2 单）确认被否决时，接管耗时计入匹配环节；其余任务恒为 1.5 秒。"
+      "采纳率只影响异常周期（否决 → 接管），不影响常规匹配。")
     a("")
 
     # ---------------- B 现状侧 ----------------
@@ -195,11 +198,75 @@ def main() -> None:
           "熔断是「备用安全阀」，默认关闭即可。")
     else:
         d_best = min(act, key=lambda x: x["fallback"])
+        trend = ("回退率 %s %.2f%% → %.2f%%" %
+                 ("回落" if d_best["fallback"] < d0["fallback"] else "未降反升",
+                  d0["fallback"] * 100, d_best["fallback"] * 100))
+        why = ("冻结单退出回退率分母、分子不变，所以比率不降" if d_best["fallback"] >= d0["fallback"]
+               else "冻结单不再执行自主决策")
         a(f"**读数（数据驱动）**：熔断确实生效（`{d_best['circuit']}` 触发 "
-          f"{d_best['frozen']} 单转人工）。回退率 {d0['fallback']:.2%} → {d_best['fallback']:.2%}，"
-          f"但介入率 {d0['interv']:.2%} → {d_best['interv']:.2%}、人工任务 {d0['manual']} → {d_best['manual']}。"
-          "**这是一笔明码交易**：回退率是硬约束（≤10%），介入率是软指标。"
-          "因此熔断只在「回退率逼近上限」时启用，默认关闭——未触发时无收益，误触发会放大人工量。")
+          f"{d_best['frozen']} 单转人工）。{trend}（{why}）；"
+          f"介入率 {d0['interv']:.2%} → {d_best['interv']:.2%}、人工任务 {d0['manual']} → {d_best['manual']}，"
+          f"**匹配周期 {d0['match']} → {d_best['match']} 秒**（审计 M2：原稿漏报这项主要代价）。"
+          "**结论**：在这套口径下，熔断不是降回退率的工具，而是**止损工具**——"
+          "它用数秒的周期代价换取「避免连续误派」，只有回退率逼近上限时才值得启用。"
+          "默认关闭：未触发无收益，误触发会放大人工量与周期。")
+    a("")
+
+    # ---------------- F 时间参数单因素 ----------------
+    f_cases = [
+        ("ai_match_sec", [0.5, 1.5, 2.0], "reshaped"),
+        ("ai_anomaly_sec", [3, 6.5, 10], "reshaped"),
+        ("ai_confirm_sec", [5, 10, 15], "reshaped"),
+        ("ai_takeover_sec", [30, 75, 120], "reshaped"),
+        ("cur_engine_sec", [1, 2, 3], "current"),
+        ("cur_anomaly_manual_sec", [30, 60, 90], "current"),
+    ]
+    F = []
+    for pid, bands, flow in f_cases:
+        for v in bands:
+            r = (run_reshaped if flow == "reshaped" else run_current)(overrides={pid: v})
+            F.append({"param": pid, "flow": flow, "value": v,
+                      "match": r["avg_cycle_match_sec"], "anom": r["avg_cycle_anomaly_sec"],
+                      "interv": r["intervention_rate"], "fallback": r["fallback_rate"]})
+    a("## F 时间参数单因素（6 参数 × 3 档）")
+    a("")
+    a("只改一个环节的耗时，检验结论是否依赖某个时间取值。")
+    a("")
+    a("| 参数 | 档位 | 流程 | 匹配周期(s) | 异常周期(s) | 介入率 | 回退率 |")
+    a("|---|---|---|---|---|---|---|")
+    for x in F:
+        fb = "不适用" if x["flow"] == "current" else f"{x['fallback']:.2%}"
+        a(f"| `{x['param']}` | {x['value']} | {x['flow']} | {x['match']} | {x['anom']} "
+          f"| {x['interv']:.2%} | {fb} |")
+    r_fb = {round(x["fallback"], 4) for x in F if x["flow"] == "reshaped"}
+    r_iv = {round(x["interv"], 4) for x in F if x["flow"] == "reshaped"}
+    r_match = [x["match"] for x in F if x["flow"] == "reshaped"]
+    r_anom = [x["anom"] for x in F if x["flow"] == "reshaped"]
+    a("")
+    a(f"**读数（数据驱动）**：时间参数只改变时长、不改变抽签，因此重塑侧回退率恒为 "
+      f"{'、'.join(f'{v:.2%}' for v in sorted(r_fb))}、介入率恒为 "
+      f"{'、'.join(f'{v:.2%}' for v in sorted(r_iv))}；匹配周期 {min(r_match)}–{max(r_match)} 秒，"
+      f"异常周期 {min(r_anom)}–{max(r_anom)} 秒。即使取各参数区间最不利端，"
+      f"匹配周期仍远低于现状 {base_cur['avg_cycle_match_sec']} 秒，结论方向不变。")
+    a("")
+
+    # ---------------- 覆盖对照（审计 M4） ----------------
+    a("## 敏感性覆盖对照（审计 M4）")
+    a("")
+    a("| 参数 | 建议档位 | 覆盖组 |")
+    a("|---|---|---|")
+    for p in PP.PARAMS:
+        if not p.get("sens"):
+            continue
+        cov = PP.SENS_COVERAGE.get(p["id"], "未覆盖")
+        sens = " / ".join(str(s) for s in p["sens"])
+        a(f"| `{p['id']}` | {sens} | {cov} |")
+    a("")
+    a("未覆盖项及原因：")
+    a("")
+    for p in PP.PARAMS:
+        if p.get("sens") and p["id"] not in PP.SENS_COVERAGE:
+            a(f"- `{p['id']}`：{PP.SENS_UNCOVERED_REASON.get(p['id'], '见参数说明')}")
     a("")
 
     # ---------------- E 临界准确率 ----------------
@@ -211,9 +278,14 @@ def main() -> None:
     else:
         a(f"按 0.5 个百分点步长扫描，使回退率 ≤ {CAP:.0%} 的**最低准确率为 {crit:.1%}**。")
         a("")
-        a(f"- 官方区间下界 **90%** 对应回退率 {worst['fallback']:.2%}，"
-          f"{'**已超上限**' if worst['fallback'] > CAP else '未超上限'}——"
-          "即「区间内任意取值都合规」不成立，下限不足以支撑自主执行。")
+        if worst["fallback"] > CAP:
+            a(f"- 官方区间下界 **90%** 对应回退率 {worst['fallback']:.2%}，**已超上限**——"
+              "即「区间内任意取值都合规」不成立，下限不足以支撑自主执行。")
+        else:
+            a(f"- 官方区间下界 **90%** 对应回退率 {worst['fallback']:.2%}，"
+              f"仅低于 {CAP:.0%} 上限 **{(CAP - worst['fallback']) * 100:.2f} 个百分点**——"
+              f"恰好压线。扫描显示再低 0.5 个百分点（{(crit - 0.005) * 100:.1f}%）即超限，"
+              "因此「区间内任意取值都合规」不成立：下界就是红线，不能当作安全取值。")
         a(f"- 本队取值 **93%** 时回退率 {base_new['fallback_rate']:.2%}，"
           f"距上限余量 {(CAP - base_new['fallback_rate']) * 100:.1f} 个百分点。")
         a(f"- 因此论文的论证不是「93% 在区间内」，而是「**{crit:.1%} 是合规红线，93% 是留有余量的选值**」。")
@@ -224,20 +296,30 @@ def main() -> None:
     a("")
     a_max_interv = max(x["interv"] for x in A)
     a_drop_min = (base_cur["intervention_rate"] - a_max_interv) / base_cur["intervention_rate"] * 100
+    a_drop_match_min = min((base_cur["avg_cycle_match_sec"] - x["match"]) / base_cur["avg_cycle_match_sec"] * 100 for x in A)
+    a_drop_match_max = max((base_cur["avg_cycle_match_sec"] - x["match"]) / base_cur["avg_cycle_match_sec"] * 100 for x in A)
     a(f"1. **提升幅度对重塑侧参数不敏感**：准确率 90%–97%、采纳率 75%–90% 全网格内，"
-      f"匹配周期降幅恒为 {base_imp['cycle_match_drop_pct']}%（匹配耗时与这两个参数无关），"
+      f"匹配周期降幅 {a_drop_match_min:.1f}%–{a_drop_match_max:.1f}%，"
       f"介入率降幅最低仍有 {a_drop_min:.1f}%。"
-      "真正随它们变化的是**回退率与异常周期**，不是匹配周期。")
+      "波动只来自高价值件确认被否决；真正随参数变化的是**回退率与异常周期**。")
+    if worst["fallback"] > CAP:
+        cap_txt = f"官方区间下界 90% 会突破上限（{worst['fallback']:.2%}）"
+    else:
+        cap_txt = (f"官方区间下界 90% 对应 {worst['fallback']:.2%}，仅低于上限 "
+                   f"{(CAP - worst['fallback']) * 100:.2f} 个百分点，是压线值")
     a(f"2. **红线是准确率，不是采纳率**：使回退率 ≤ {CAP:.0%} 需准确率 ≥ **{crit:.1%}**；"
-      f"官方区间下界 90% 会突破上限（{worst['fallback']:.2%}）。这为"
-      "「准确率低于该值不得上线自主执行」提供了量化阈值。")
+      f"{cap_txt}。这为「准确率低于该值不得上线自主执行」提供了量化阈值。")
     a(f"3. **现状基线没有被做低**：即使取「人工 {b_min['manual']} 秒 + 引擎 {b_min['ratio']:.0%}」"
       f"这一对现状最有利的组合，匹配周期降幅仍有 {b_min['drop_match']}%。")
     a(f"4. **兜底机制是止损不是提效**：8% 时段整体降级时，匹配周期回到 {c8['match']} 秒"
       f"（现状 {base_cur['avg_cycle_match_sec']} 秒），效率优势消失，但换来回退率不放大。"
       "论文须如实呈现该边界，不得只报 0% 天气情景。")
-    a(f"5. **熔断是可选安全阀**：滚动窗口熔断可压低回退率，代价是介入率上升，"
-      "默认关闭，仅在回退率逼近上限时启用。")
+    a(f"5. **熔断不是降回退率的工具**：≥3 次档触发 {d_best['frozen']} 单转人工后，"
+      f"回退率由 {d0['fallback']:.2%} 变为 {d_best['fallback']:.2%}（冻结单退出分母、分子不变），"
+      f"匹配周期却由 {d0['match']} 升到 {d_best['match']} 秒。它只在「避免连续误派」的意义上"
+      "是止损阀，默认关闭。")
+    a(f"6. **时间参数不影响结论方向**：6 个耗时参数各取区间三档，重塑侧回退率与介入率不变，"
+      f"匹配周期最坏 {max(r_match)} 秒，仍远低于现状 {base_cur['avg_cycle_match_sec']} 秒。")
     a("")
 
     (ROOT / "docs" / "敏感性分析.md").write_text("\n".join(L), encoding="utf-8")
@@ -245,7 +327,7 @@ def main() -> None:
         json.dumps({"baseline": {"current": base_cur, "reshaped": base_new,
                                  "improvement": base_imp},
                     "A_accuracy_accept": A, "B_baseline": B,
-                    "C_weather": C, "D_circuit": D,
+                    "C_weather": C, "D_circuit": D, "F_time_params": F,
                     "E_critical_accuracy": crit},
                    ensure_ascii=False, indent=2), encoding="utf-8")
 

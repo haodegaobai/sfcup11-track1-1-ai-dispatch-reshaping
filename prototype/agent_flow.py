@@ -14,8 +14,17 @@ B6  异常类型（改址/无人接/拒收）→ 智能体生成方案 + 人工�
 1. 回退耗时 `fallback_handling_sec` 单列，**不并入**匹配/异常周期（与坑#3 同构）。
    若并入，匹配周期会被接管成本污染，反映的不再是"决策速度"。
 2. 采纳被拒 ≠ 回退：采纳失败发生在"人工确认"分支，不计入回退率分母。
-3. 回退率分母 = "全流程无人工介入"的任务（owner 全为 agent）。
+3. 回退率分母 = **匹配环节由智能体自主决策的任务**（含事后被回退的，owner 为
+   `agent` 或 `fallback_takeover`；异常单因必经人工确认不计入）。
 4. 高价值件保留匹配时点（坑#8），因此匹配周期分母与现状一致，均为全部任务。
+5. 随机流分离：准确率与采纳率各用独立 Random（seed+3 / seed+4），且**每个任务都消
+   耗两次抽签**（即使该分支不用），使天气情景（B3）与基准的逐单决策完全对齐；
+   天气窗口位置用独立 Random（seed+99）选取。
+
+异常周期口径（评审必问）
+-----------------------
+确认被否决的异常单，其接管耗时（75 s）**计入**异常周期，这是对重塑侧更保守的报法；
+若按 B5 回退的同口径把 75 s 单列，异常周期会显著低于表中数值（论文 §3.1 注明）。
 """
 from __future__ import annotations
 
@@ -47,7 +56,9 @@ def simulate(tasks: list[Task], seed: int = PP.SEED,
         严格要求"连续"在 7% 回退率下几乎不可能触发（概率 ~0.03%^N），
         会导致熔断形同虚设（2026-12-14 实测：三档配置结果完全相同）。
     """
-    rnd = random.Random(seed + 2)
+    rnd_acc = random.Random(seed + 3)      # 准确率抽签（独立流）
+    rnd_accept = random.Random(seed + 4)   # 采纳率抽签（独立流）
+    rnd_weather = random.Random(seed + 99)  # 天气窗口位置（独立流）
     ov = overrides or {}
     get = lambda k: ov.get(k, PP.get(k))          # noqa: E731
     ai_match = get("ai_match_sec")
@@ -66,13 +77,18 @@ def simulate(tasks: list[Task], seed: int = PP.SEED,
     weather_ids: set[int] = set()
     if weather_window > 0:
         k = max(1, int(len(tasks) * weather_window))
-        start = rnd.randrange(0, max(1, len(tasks) - k))
+        start = rnd_weather.randrange(0, max(1, len(tasks) - k))
         weather_ids = {tasks[i].task_id for i in range(start, start + k)}
 
     rows: list[dict] = []
     for t in tasks:
         t0 = (t.task_id - 1) * TICK
         note = "injected_high_value" if t.injected else ""
+
+        # 每个任务固定消耗两次抽签：分支不用也消耗，保证天气/熔断等情景切换时
+        # 逐单决策与基准完全一致（审计 M5）。
+        u_acc = rnd_acc.random()
+        u_accept = rnd_accept.random()
 
         # ---------- B3 全局天气事件：整段降级 ----------
         if t.task_id in weather_ids:
@@ -86,7 +102,7 @@ def simulate(tasks: list[Task], seed: int = PP.SEED,
 
         # ---------- B1 高价值件：保留匹配时点 + 人工智能确认 ----------
         if t.high_value:
-            ok = rnd.random() < accept
+            ok = u_accept < accept
             dur = ai_match + confirm + (0 if ok else takeover)
             rows.append(row(t.task_id, FLOW, "match", t.type, t.high_value,
                             "agent+human_confirm", t0, dur,
@@ -100,7 +116,7 @@ def simulate(tasks: list[Task], seed: int = PP.SEED,
         if t.is_anomaly:
             rows.append(row(t.task_id, FLOW, "match", t.type, t.high_value,
                             "agent", t0, ai_match, boundary="B6"))
-            ok = rnd.random() < accept
+            ok = u_accept < accept
             dur = ai_anom + confirm + (0 if ok else takeover)
             rows.append(row(t.task_id, FLOW, "anomaly", t.type, t.high_value,
                             "agent+human_confirm", t0 + ai_match, dur,
@@ -119,7 +135,7 @@ def simulate(tasks: list[Task], seed: int = PP.SEED,
             continue
 
         h = hist.setdefault(region, [])
-        if rnd.random() < accuracy:
+        if u_acc < accuracy:
             h.append(False)
             if len(h) > circuit_window:
                 h.pop(0)
