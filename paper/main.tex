@@ -23,6 +23,10 @@
 \OneAndAHalfSpacedXI
 \raggedbottom
 \setlength{\parindent}{2em}
+% 类文件把图号写死为 "Figure"（\fnum@figure），此处改为中文「图」，与正文一致
+\makeatletter
+\renewcommand{\fnum@figure}{图\hskip0.3em\thefigure}
+\makeatother
 \bibpunct[, ]{(}{)}{,}{a}{}{,}
 \providecommand{\newblock}{\ }
 \renewcommand{\bibsection}{\section*{参考文献}}
@@ -150,6 +154,16 @@ L3 人工接管 & 人从头处理，智能体退出 & 接管记录 & 人 \\
 B5 准确率校验失败回退、B6 异常类型（改址/无人接/拒收）已实现并产生日志；
 B2 时效违约风险、B4 客户特殊要求已定义但未接入，本文不声称其生效。
 
+图~\ref{fig:chain} 把六个决策点与重塑后的落级并列对照：上图是现状决定者，
+下图是同一编号决策点在三级边界中的新位置；B2/B4 以虚线标注为未接入。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_decision_chain.pdf}
+\caption{决策链与三级决策边界（上：现状决定者；下：重塑后落级；编号上下对应）}
+\label{fig:chain}
+\end{figure}
+
 \subsection{“重塑 vs 加速”判定}
 仅提速属加速，不满足题意。本文用三问判定：Q1 最终决定权归谁；Q2 责任主体是否改变；
 Q3 人是否逐单过目。判定结果：常规匹配为\textbf{全转移}（三问全过）；改址重调度为\textbf{部分转移}
@@ -204,6 +218,15 @@ Q3 人是否逐单过目。判定结果：常规匹配为\textbf{全转移}（�
 占异常环节总耗时 2220 秒的 49.5\%。本方案将否决后的接管耗时计入异常周期，
 这是对重塑侧\textbf{更保守}的报法；若按 B5 回退的同口径把 75 秒单列，异常周期为 16.5 秒，
 若整行剔除（分母仍 80）则为 14.0 秒。
+
+四指标的现状与重塑对比见图~\ref{fig:metrics}：左图为两个周期，右图为两项比率与回退率上限。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_metrics.pdf}
+\caption{四指标对比（数据源：\texttt{output/metrics.json}；回退率上限读自参数表）}
+\label{fig:metrics}
+\end{figure}
 
 \subsection{敏感性分析}
 \textbf{A 重塑侧（准确率 $\times$ 采纳率，9 组）}：匹配周期 1.52--1.60 秒，降幅 78.2\%--79.2\%；

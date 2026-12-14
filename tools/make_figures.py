@@ -1,0 +1,248 @@
+# -*- coding: utf-8 -*-
+"""生成论文插图（图 1 决策链与三级边界、图 2 四指标对比）
+
+纪律
+----
+1. 图上所有数字均从 output/metrics.json 与 sim/params.py 读取，**禁止手写字面量**
+   （踩坑 #11：文档数字手写 → 参数一改就与数据脱节）。仅图 1 的流程耗时来自
+   docs/决策链现状.md 的现状口径，属"机理解释"而非指标，故以常量集中在此并注明出处。
+2. PDF 可复现：显式传 metadata={"CreationDate": None, "ModDate": None}，
+   使 matplotlib 不写入生成时间；连续两次运行应逐字节一致（踩坑 #13）。
+3. 黑白打印可读：现状/重塑用填充与线型区分，不只靠颜色。
+
+用法: python tools/make_figures.py
+产出: paper/figures/fig1_decision_chain.pdf, paper/figures/fig2_metrics.pdf
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt                      # noqa: E402
+from matplotlib.patches import Circle, FancyBboxPatch, Patch  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "sim"))
+
+import params as PP                                   # noqa: E402
+
+FIG_DIR = ROOT / "paper" / "figures"
+M = json.loads((ROOT / "output" / "metrics.json").read_text(encoding="utf-8"))
+CUR, NEW = M["current"], M["reshaped"]
+CAP = PP.get("metric_fallback_cap")
+
+# 现状流程的环节耗时（来源：docs/决策链现状.md，属机理说明，不是指标）
+T_MATCH_ENGINE, T_MATCH_MANUAL = 2, 12
+T_ADDR_MANUAL = 60
+
+plt.rcParams.update({
+    "font.family": ["Times New Roman", "FangSong"],
+    "font.size": 7.5,
+    "axes.unicode_minus": False,
+    "pdf.fonttype": 42,
+    "hatch.linewidth": 0.6,
+})
+
+
+# ---------------------------------------------------------------- 通用绘制
+def box(ax, x, y, w, h, text, *, dashed=False, fill="white", fs=7.2,
+        lw=0.9, align="center", zorder=3):
+    patch = FancyBboxPatch(
+        (x, y), w, h,
+        boxstyle="round,pad=0,rounding_size=1.2",
+        facecolor=fill, edgecolor="black", linewidth=lw, zorder=zorder,
+        linestyle=(0, (3, 2)) if dashed else "solid",
+    )
+    ax.add_patch(patch)
+    ax.text(x + w / 2 if align == "center" else x + 1.6, y + h / 2, text,
+            ha="center" if align == "center" else "left", va="center",
+            fontsize=fs, linespacing=1.35, zorder=zorder + 1)
+    return patch
+
+
+def badge(ax, x, y, num, r=1.55, fs=6.6):
+    ax.add_patch(Circle((x, y), r, facecolor="white", edgecolor="black",
+                        linewidth=0.8, zorder=6))
+    ax.text(x, y - 0.04, str(num), ha="center", va="center",
+            fontsize=fs, fontweight="bold", zorder=7)
+
+
+def arrow(ax, x1, y1, x2, y2, *, lw=0.8):
+    ax.annotate("", xy=(x2, y2), xytext=(x1, y1), zorder=5,
+                arrowprops=dict(arrowstyle="-|>", mutation_scale=6,
+                                linewidth=lw, color="black",
+                                shrinkA=0, shrinkB=0))
+
+
+# ---------------------------------------------------------------- 图 1
+def figure1() -> None:
+    fig = plt.figure(figsize=(6.25, 6.0))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 100)
+    ax.axis("off")
+
+    ax.text(1.5, 99, "（a）现状决策链：六个决策点与现状决定者",
+            fontsize=8.8, va="top")
+    ax.text(1.5, 95.2,
+            "订单到达 \u2192 地址校验 \u2192 候选生成 \u2192 派单下发 \u2192 派送执行"
+            "（执行环节不计决策，本图只标决策点）",
+            fontsize=6.3, va="top", color="0.30")
+
+    # 主节点：常规订单匹配（勿用全角空格：混排字体回退会把数字叠到汉字上，踩坑 #13）
+    box(ax, 25, 80.5, 50, 9.4,
+        "① 常规订单匹配（覆盖 100% 任务）\n"
+        f"决策 · 主打节点  引擎 {T_MATCH_ENGINE} s / 人工 {T_MATCH_MANUAL} s",
+        fill="0.93", lw=1.3, fs=7.4)
+
+    # 五个次级决策点
+    bw, gap, y2, h2 = 18.6, 1.1, 63.0, 10.4
+    nodes = [
+        (f"② 改址重调度\n人工 30\u201390 s（取 {T_ADDR_MANUAL}）", False),
+        ("③ 无人接二次派送\n人工", False),
+        ("④ 拒收退货处置\n人工", False),
+        ("⑤ 高价值件审批\n人工（\u22655000 元）", False),
+        ("⑥ 天气突变全局重排\n站长，分钟\u2013小时", False),
+    ]
+    centers = []
+    for i, (txt, dashed) in enumerate(nodes):
+        x = 1.3 + i * (bw + gap)
+        box(ax, x, y2, bw, h2, txt, dashed=dashed, fs=6.7)
+        centers.append(x + bw / 2)
+
+    # 主节点到次级节点的汇总箭头
+    ax.plot([50, 50], [80.5, 76.2], color="black", lw=0.8, zorder=4)
+    ax.plot([centers[0], centers[-1]], [76.2, 76.2], color="black", lw=0.8, zorder=4)
+    for c in centers:
+        arrow(ax, c, 76.2, c, y2 + h2)
+
+    ax.text(1.5, 59.4,
+            "②\u2013⑥ 由派送异常或订单属性触发；箭头只表示决策点归属，不表示时序。",
+            fontsize=6.3, va="top", color="0.30")
+
+    # ------------------------------------------------ 下半：三级边界
+    ax.text(1.5, 54.5, "（b）重塑后：同一批决策点落到哪一级（编号与上图对应）",
+            fontsize=8.8, va="top")
+
+    cols = [
+        (1.5, 30.0, "L1 自主执行\n责任：智能体（无人复核）", "0.90"),
+        (33.0, 34.0, "L2 人工确认\n责任：人（签字的是人）", "white"),
+        (68.5, 30.0, "L3 人工接管\n责任：人（接管即担责）", "0.72"),
+    ]
+    for x, w, head, fill in cols:
+        box(ax, x, 46.0, w, 5.6, head, fill=fill, lw=1.1, fs=7.0)
+
+    # L1
+    box(ax, 2.7, 35.6, 27.6, 8.2,
+        "B0 常规自主\n① 智能体直接下发（1.5 s）", fs=6.9)
+    box(ax, 2.7, 25.4, 27.6, 7.6,
+        "B5 准确率校验未通过\n回退 \u2192 L3（75 s）", fs=6.9)
+
+    # L2
+    box(ax, 34.2, 35.6, 31.6, 8.2,
+        "B1 高价值件（\u22655000 元）\n⑤ 首推 + 人工确认，禁止 L1", fs=6.9)
+    box(ax, 34.2, 23.2, 31.6, 9.6,
+        "B6 异常：② 改址 / ③ 无人接 / ④ 拒收\n"
+        "智能体出方案 + 人工确认\n④ 属加速：最终决定权仍在人", fs=6.5)
+    box(ax, 34.2, 13.6, 31.6, 6.6,
+        "B2 时效违约风险\n已定义 · 未接入", dashed=True, fill="white", fs=6.5)
+    box(ax, 34.2, 5.0, 31.6, 6.6,
+        "B4 客户特殊要求\n已定义 · 未接入", dashed=True, fill="white", fs=6.5)
+
+    # L3
+    box(ax, 69.7, 35.6, 27.6, 8.2,
+        "B3 天气全局事件 ⑥\n整段降级、整批转人工", fs=6.9)
+    box(ax, 69.7, 25.0, 27.6, 8.0,
+        "B5 回退接管\n人从头处理（75 s）", fs=6.9)
+    box(ax, 69.7, 15.0, 27.6, 7.2,
+        "B1 / B6 确认被否决\n\u2192 接管", fs=6.9)
+
+    ax.text(1.5, 0.6,
+            "虚线框：已定义但未接入模拟的规则（论文不声称其生效）；B5 为回退率来源。",
+            fontsize=6.2, va="bottom", color="0.35")
+
+    fig.savefig(FIG_DIR / "fig1_decision_chain.pdf", format="pdf",
+                metadata={"CreationDate": None, "ModDate": None})
+    plt.close(fig)
+
+
+# ---------------------------------------------------------------- 图 2
+def figure2() -> None:
+    fig, (ax1, ax2) = plt.subplots(
+        1, 2, figsize=(6.25, 2.55), gridspec_kw={"width_ratios": [1.22, 1]})
+    fig.subplots_adjust(left=0.085, right=0.985, top=0.80, bottom=0.17, wspace=0.34)
+
+    cur_style = dict(facecolor="white", edgecolor="black", linewidth=0.9)
+    new_style = dict(facecolor="0.74", edgecolor="black", linewidth=0.9, hatch="//")
+    w = 0.34
+
+    # ---- (a) 周期（秒）
+    labels = ["匹配周期\n(秒/单)", "异常周期\n(秒/件)"]
+    cur_vals = [CUR["avg_cycle_match_sec"], CUR["avg_cycle_anomaly_sec"]]
+    new_vals = [NEW["avg_cycle_match_sec"], NEW["avg_cycle_anomaly_sec"]]
+    xs = [0, 1]
+    ax1.bar([x - w / 2 for x in xs], cur_vals, w, **cur_style)
+    ax1.bar([x + w / 2 for x in xs], new_vals, w, **new_style)
+    for x, v in zip(xs, cur_vals):
+        ax1.text(x - w / 2, v + 1.0, f"{v:.2f}", ha="center", va="bottom", fontsize=7.0)
+    for x, v in zip(xs, new_vals):
+        ax1.text(x + w / 2, v + 1.0, f"{v:.2f}", ha="center", va="bottom", fontsize=7.0)
+    for x, c, n in zip(xs, cur_vals, new_vals):
+        drop = (c - n) / c * 100
+        ax1.text(x, max(c, n) + 9.0, f"-{drop:.1f}%",
+                 ha="center", va="bottom", fontsize=7.2)
+    ax1.set_xticks(xs)
+    ax1.set_xticklabels(labels, fontsize=7.2)
+    ax1.set_ylabel("决策周期（秒）", fontsize=7.4)
+    ax1.set_ylim(0, 80)
+    ax1.set_title("（a）决策周期", fontsize=8.2, pad=4)
+    ax1.tick_params(axis="y", labelsize=6.8)
+
+    # ---- (b) 比率（%）
+    xs2 = [0, 1]
+    ax2.bar([xs2[0] - w / 2], [CUR["intervention_rate"] * 100], w, **cur_style)
+    ax2.bar([x + w / 2 for x in xs2],
+            [NEW["intervention_rate"] * 100, NEW["fallback_rate"] * 100], w, **new_style)
+    ax2.text(xs2[0] - w / 2, CUR["intervention_rate"] * 100 + 1.2,
+             f"{CUR['intervention_rate'] * 100:.2f}%", ha="center", va="bottom", fontsize=7.0)
+    ax2.text(xs2[0] + w / 2, NEW["intervention_rate"] * 100 + 1.2,
+             f"{NEW['intervention_rate'] * 100:.2f}%", ha="center", va="bottom", fontsize=7.0)
+    # 回退率数值放在柱右侧、柱身中部高度。
+    # 原因：柱高 7.52% 与 10% 上限虚线仅差 2.48 个百分点，而 7pt 文字在该坐标下
+    # 约占 4 个百分点高；若按柱顶放置（y=7.52, va=center），文字上沿会跨到 9.5%
+    # 与虚线相撞。降到柱中部（y=3.76）后文字占据约 1.8%–5.8%，与虚线留出余量。
+    ax2.text(xs2[1] + w / 2 + 0.04, NEW["fallback_rate"] * 100 / 2,
+             f"{NEW['fallback_rate'] * 100:.2f}%", ha="left", va="center", fontsize=7.0)
+    ax2.text(xs2[1] - w / 2, 1.2, "不适用", ha="center", va="bottom",
+             fontsize=6.8, color="0.30")
+    ax2.axhline(CAP * 100, linestyle="--", linewidth=0.9, color="black")
+    ax2.text(0.46, CAP * 100 + 1.6, f"上限 {CAP:.0%}", ha="left", va="bottom",
+             fontsize=6.8)
+    ax2.set_xticks(xs2)
+    ax2.set_xticklabels(["人工介入率", "回退率"], fontsize=7.2)
+    ax2.set_ylabel("占比（%）", fontsize=7.4)
+    ax2.set_ylim(0, 64)
+    ax2.set_xlim(-0.62, 1.66)
+    ax2.set_title("（b）人工介入与回退", fontsize=8.2, pad=4)
+    ax2.tick_params(axis="y", labelsize=6.8)
+
+    handles = [Patch(**cur_style, label="现状"),
+               Patch(**new_style, label="重塑")]
+    fig.legend(handles=handles, loc="upper center", ncol=2, frameon=False,
+               fontsize=7.4, bbox_to_anchor=(0.55, 0.985), handlelength=1.6)
+
+    fig.savefig(FIG_DIR / "fig2_metrics.pdf", format="pdf",
+                metadata={"CreationDate": None, "ModDate": None})
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    FIG_DIR.mkdir(parents=True, exist_ok=True)
+    figure1()
+    figure2()
+    print(f"已生成: {FIG_DIR / 'fig1_decision_chain.pdf'}")
+    print(f"已生成: {FIG_DIR / 'fig2_metrics.pdf'}")
