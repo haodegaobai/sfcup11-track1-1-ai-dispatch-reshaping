@@ -32,11 +32,32 @@ sfcup11/
 4. `docs/待校准清单.md` —— 哪些已结案、哪些还要外部确认
 5. `docs/数据包体检报告.md` —— 官方口径原文摘录
 
+## 当前结果（seed `20261127`，1000 单）
+
+| 指标 | 现状（模拟） | 重塑（原型日志） | 变化 |
+|---|---|---|---|
+| 平均决策周期·匹配 | 7.31 s | **1.52 s** | −79.2% |
+| 平均决策周期·异常 | 60.00 s | **28.19 s** | −53.0% |
+| 人工介入率 | 53.10% | **15.50%** | −70.8% |
+| 回退率 | 不适用 | 7.95%（73/918） | 上限 10% |
+
+关键边界：回退率 ≤10% 要求准确率 ≥ **91.0%**（官方下界 90% 会超限），本队取 93%。
+论文：`paper/main.tex`（官方模板）→ `paper/main.pdf`（6 页：首页 1 + 正文 4 + 参考文献 1）。
+
 ## 环境
 
-- Python 3.13（pandas / numpy / openpyxl 已装）
+- Python 3.13（pandas / numpy / openpyxl / pymupdf）
 - XeLaTeX（MiKTeX 25.12），仿宋 + Times New Roman 可用
-- 运行：`python sim/params.py`（参数自检）、`python tools/gen_param_table.py`（生成决策表）
+
+## 命令
+
+```bash
+python sim/params.py            # 参数自检（26 条 / 14 条假设）
+python tools/gen_param_table.py # 生成参数决策表
+python tools/run_all.py         # 现状 vs 重塑双跑 → 日志 + §五指标表
+python tools/sensitivity.py     # 敏感性 A/B/C/D/E 组 → docs/敏感性分析.md
+python tools/build_paper.py     # 编译论文两遍 + 页数/缺字自检
+```
 
 ## 合规
 

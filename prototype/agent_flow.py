@@ -34,15 +34,33 @@ TICK = 0.5
 
 
 def simulate(tasks: list[Task], seed: int = PP.SEED,
-             weather_window: float = 0.0) -> list[dict]:
-    """weather_window: 全局天气事件影响的连续任务比例（0 表示关闭）。"""
+             weather_window: float = 0.0,
+             overrides: dict | None = None,
+             circuit: int | None = None,
+             circuit_window: int = 10,
+             circuit_cooldown: int = 10) -> list[dict]:
+    """weather_window: 全局天气事件影响的连续任务比例（0 表示关闭）。
+    circuit: 滚动窗口熔断阈值。语义：同一区域**最近 circuit_window 单**内
+             出现 >= circuit 次回退，则该区域随后 circuit_cooldown 单暂停自主执行。
+             None 表示关闭。
+    注：不能用"连续 N 单"作判据——同一区域的任务在全局序列里间隔 REGION 单，
+        严格要求"连续"在 7% 回退率下几乎不可能触发（概率 ~0.03%^N），
+        会导致熔断形同虚设（2026-12-14 实测：三档配置结果完全相同）。
+    """
     rnd = random.Random(seed + 2)
-    ai_match = PP.get("ai_match_sec")
-    ai_anom = PP.get("ai_anomaly_sec")
-    confirm = PP.get("ai_confirm_sec")
-    takeover = PP.get("ai_takeover_sec")
-    accuracy = PP.get("ai_accuracy")
-    accept = PP.get("ai_accept_rate")
+    ov = overrides or {}
+    get = lambda k: ov.get(k, PP.get(k))          # noqa: E731
+    ai_match = get("ai_match_sec")
+    ai_anom = get("ai_anomaly_sec")
+    confirm = get("ai_confirm_sec")
+    takeover = get("ai_takeover_sec")
+    accuracy = get("ai_accuracy")
+    accept = get("ai_accept_rate")
+
+    # 虚拟区域：用于"区域性熔断"，task_id % REGION 视为同一网格
+    REGION = 20
+    hist: dict[int, list[bool]] = {}     # 每区域最近 circuit_window 单的回退标志
+    frozen_left: dict[int, int] = {}     # 每区域剩余冻结的该区域任务数
 
     # 天气全局事件的连续窗口（B3）：整段降级为人工接管
     weather_ids: set[int] = set()
@@ -91,12 +109,31 @@ def simulate(tasks: list[Task], seed: int = PP.SEED,
             continue
 
         # ---------- B0 常规：自主执行，B5 校验失败则回退 ----------
+        region = t.task_id % REGION
+        if circuit is not None and frozen_left.get(region, 0) > 0:
+            # 熔断中：该区域暂停自主执行，直接转人工接管（不产生回退）
+            frozen_left[region] -= 1
+            rows.append(row(t.task_id, FLOW, "match", t.type, t.high_value,
+                            "human_takeover", t0, takeover, boundary="B5",
+                            note="circuit_open"))
+            continue
+
+        h = hist.setdefault(region, [])
         if rnd.random() < accuracy:
+            h.append(False)
+            if len(h) > circuit_window:
+                h.pop(0)
             rows.append(row(t.task_id, FLOW, "match", t.type, t.high_value,
                             "agent", t0, ai_match, boundary="B0", note=note))
         else:
+            h.append(True)
+            if len(h) > circuit_window:
+                h.pop(0)
             rows.append(row(t.task_id, FLOW, "match", t.type, t.high_value,
                             "fallback_takeover", t0, ai_match,
                             is_fallback=True, fallback_reason="accuracy_check_failed",
                             fallback_handling_sec=takeover, boundary="B5", note=note))
+            if circuit is not None and sum(h) >= circuit:
+                frozen_left[region] = circuit_cooldown
+                hist[region] = []
     return rows

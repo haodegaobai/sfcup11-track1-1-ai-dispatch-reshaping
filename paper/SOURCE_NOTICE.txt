@@ -1,0 +1,15 @@
+SF competition 模板来源与许可说明
+
+本目录的 sfcompetition.cls 为赛事改编版本。2026年11月16日将原类文件 informs3.cls 改名为 sfcompetition.cls，主文件同步使用 sf 版式选项；展示标识及参考文献占位已调整为赛事用途。改编不代表原模板作者或出版方对本赛事的认可。
+
+原主文件保留的来源记录如下（其中版本信息描述的是所引用的作者模板）：
+改编自 INFORMS 的 Mirko Janc 发布于 Overleaf 的 Operations Research 作者模板
+（v0.96，2012 年 11 月 30 日，CC BY 4.0），并调整为赛事版式。
+模板：https://www.overleaf.com/latex/templates/template-for-operations-research/fymrsvxsvjmc
+许可：https://creativecommons.org/licenses/by/4.0/
+版式依据：https://pubsonline.informs.org/page/opre/submission-guidelines
+
+
+随附原类文件单独声明为 informs3，2010/12/20 v0.94；本次改编类声明为 sfcompetition，2026/11/16 v1.0。作者模板 v0.96 与类文件 v0.94 为不同层面的版本记录。
+
+保留原作者及第三方的来源和权利说明；类文件中 dcolumn 部分的 David Carlisle Copyright (C) 1992-1996 声明保持原样。本说明不将第三方原始代码的作者或版权改署为 SF。

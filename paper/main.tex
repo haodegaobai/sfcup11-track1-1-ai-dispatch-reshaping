@@ -1,0 +1,266 @@
+% !TEX program = xelatex
+% 赛题 1.1 论文（基于官方 SF competition 模板，未改动页面与字体设置）
+% 编译：xelatex main.tex 两遍
+\documentclass[sf,nonblindrev,oneside]{sfcompetition}
+\usepackage[a4paper,margin=25.4mm]{geometry}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\usepackage{natbib}
+\usepackage[hidelinks,unicode]{hyperref}
+
+\IfFontExistsTF{Times New Roman}
+  {\setmainfont{Times New Roman}\setsansfont{Times New Roman}}
+  {\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,
+     BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]%
+   \setsansfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,
+     BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]}
+\IfFontExistsTF{FangSong}
+  {\setCJKmainfont[AutoFakeBold=2]{FangSong}%
+   \setCJKsansfont[AutoFakeBold=2]{FangSong}}
+  {\setCJKmainfont[Script=Default,AutoFakeBold=2]{FandolFang-Regular.otf}%
+   \setCJKsansfont[Script=Default,AutoFakeBold=2]{FandolFang-Regular.otf}}
+
+\OneAndAHalfSpacedXI
+\raggedbottom
+\setlength{\parindent}{2em}
+\bibpunct[, ]{(}{)}{,}{a}{}{,}
+\providecommand{\newblock}{\ }
+\renewcommand{\bibsection}{\section*{参考文献}}
+\renewcommand{\bibfont}{\normalsize}
+\setlength{\bibsep}{0pt}
+\urlstyle{same}
+\hypersetup{pdftitle={顺丰末端收派调度的 AI 重塑}}
+
+\newcommand{\papertitle}{顺丰末端收派调度的 AI 重塑：\\三级决策边界与可追溯原型验证}
+\newcommand{\problemnumber}{赛道一\quad 赛题 1.1}
+
+\begin{document}
+\pagestyle{plain}
+\thispagestyle{plain}
+
+% ==================== 第 1 页：主要结果概括 ====================
+\begin{center}
+  {\bfseries\fontsize{18}{25}\selectfont SF competition\par}
+  \vspace{0.5em}
+  {\bfseries\fontsize{15}{21}\selectfont 主要结果概括\par}
+  \vspace{0.5em}
+  \papertitle\quad（\problemnumber）
+\end{center}
+
+\section*{问题与方法}
+末端收派调度的瓶颈不在“算得快”，而在“谁拍板”：常规订单匹配中约一半任务仍需调度员逐单判断，
+异常件处置几乎全部依赖人工。本文把“决策权是否转移”作为方案成立与否的判据，构建
+“智能体自主执行—人工确认—人工接管”三级边界，并在同组 1000 单上分别运行现状模拟器与重塑原型，
+按官方 §五 公式计算四项指标。数据使用官方数据包 \texttt{SF-AI-DP-2026-V1} 的参数区间，
+样本由固定种子 \texttt{20261127} 构造，全部结果一条命令可复现。
+
+\section*{主要结果}
+\begin{center}
+\small
+\begin{tabular}{lccc}
+\hline
+指标（单位） & 现状（团队模拟） & 重塑（原型日志） & 变化 \\
+\hline
+平均决策周期·匹配（秒/单） & 7.31 & 1.52 & $-79.2\%$ \\
+平均决策周期·异常（秒/件） & 60.00 & 28.19 & $-53.0\%$ \\
+人工介入率（\%） & 53.10 & 15.50 & $-70.8\%$ \\
+回退率（\%） & 不适用 & 7.95 & 上限 10\% \\
+\hline
+\end{tabular}
+\end{center}
+\noindent 统计口径：1000 单，异常 80 单，高价值件 2 单（含固定注入 1 单，仅用于闭环验证，
+不用于估计自然发生率）。匹配周期分母为全部任务；异常周期分母为异常任务子集；
+回退率 $=73/918$，分母为全自主任务。比较基线为同批任务的现状模拟，而非参数表数值。
+
+\section*{验证与结论}
+敏感性分析覆盖准确率 90\%--97\%、采纳率 75\%--90\%、现状人工耗时 8--15 秒：
+匹配周期降幅稳定在 $66.7\%$--$85.1\%$，结论不依赖对现状的悲观假设。
+回退率对准确率最敏感：使回退率不超过 10\% 所需的最低准确率为 \textbf{91.0\%}，
+官方区间下界 90\% 会突破上限（10.57\%），故本队取 93\%。
+结论：决策权在常规匹配与改址重排的计算环节发生实质转移，高价值件与天气全局事件
+明确不转移；边界以日志可逐行取证，方案属“重塑”而非“加速”。
+
+% ==================== 第 2 页起：论文 ====================
+\clearpage
+\begin{center}
+  {\bfseries\fontsize{16}{22}\selectfont \papertitle\par}
+  \vspace{0.4em}
+  \problemnumber
+\end{center}
+
+\noindent\textbf{摘要}\quad
+针对末端收派调度中人工决策占比过高的问题，本文提出以“决策权转移”为核心的 AI 重塑方案。
+首先把调度链拆为 6 个决策节点，用“谁签字、谁担责、是否逐单过目”三问区分重塑与加速，
+确定常规订单匹配为全转移节点、改址重调度为部分转移节点、高价值件为明确不转移节点。
+其次设计三级边界（L1 自主执行、L2 人工确认、L3 人工接管）与 7 条可观测规则 B0--B6，
+每条规则均绑定日志字段，使“边界是否生效”可被逐行核验。最后在同组 1000 单上双跑：
+现状模拟器输出匹配周期 7.31 秒、异常周期 60.00 秒、人工介入率 53.10\%；
+重塑原型输出 1.52 秒、28.19 秒、15.50\%，回退率 7.95\% 低于 10\% 上限。
+敏感性分析表明匹配周期降幅在 66.7\%--85.1\% 区间内稳定，并给出 91.0\% 的准确率合规红线。
+
+\noindent\textbf{关键词}\quad 末端调度；决策权转移；人机边界；回退率；可追溯日志
+
+\section{问题分析}
+
+\subsection{研究对象与决策链}
+研究对象是网点到客户的末端收派调度，核心是“订单—骑手—点位”的匹配与异常重调度。
+本文只统计决策环节，不统计派送执行时长。将现行流程拆解后，识别出 6 个决策节点：
+常规订单匹配、改址重调度、无人接二次派送、拒收退货处置、高价值件审批、天气突变全局重排。
+其中常规订单匹配覆盖 100\% 任务，是决定整体效率的主节点；改址重调度是异常件中计算量最大的节点。
+
+\subsection{现状痛点（可量化）}
+基于现状模拟（\texttt{logs/current.csv}，1000 单）：
+\begin{itemize}
+  \item 匹配环节人工占比高：规则引擎承担 50\% 简单匹配，其余转人工；人工单 12 秒，
+        引擎单 2 秒，人工慢 6 倍，导致匹配周期均值 7.31 秒。
+  \item 异常处置全靠人：80 单异常，每单 60 秒，异常周期是匹配周期的 8.2 倍。
+  \item 人工介入面过宽：介入率 53.10\%，即每两单就有一单需人工触碰，人是流程瓶颈而非例外处理者。
+\end{itemize}
+
+\subsection{数据来源与口径}
+官方数据包 \texttt{SF-AI-DP-2026-V1} 共 6 张表（数据说明、末端调度场景、现状调度规则、
+智能体能力、异常场景、指标计算模板），\textbf{不含订单明细}，全部为参数区间。
+据此，本队按参数区间构造 1000 单样本：异常率取 8\%（改址 3\%、拒收 2\%、无人接 3\%），
+高价值件取 0.3\% 并固定注入 1 单以保证接管闭环可验证；随机种子固定为 20261127。
+依数据包 §二 注，现状数值必须由模拟器产生，\textbf{不得直接把参数表数值填入指标表}；
+依 §七，重塑数值必须来自原型日志，二者均须可追溯。
+
+\section{研究方法或方案}
+
+\subsection{总体框架：同组双跑}
+同一批 1000 单分别进入两条流水线：现状模拟器按 §二 参数复现人工/规则引擎决策；
+重塑原型按三级边界执行。两条流水线输出同一结构的日志长表，由同一份指标代码计算，
+保证“分子分母同构”（曾因高价值件跳过匹配环节导致分母不一致，已修正为该类任务保留匹配时点）。
+
+\subsection{三级决策边界}
+\begin{center}
+\small
+\begin{tabular}{p{2.2cm}p{4.1cm}p{3.6cm}p{4.6cm}}
+\hline
+级别 & 定义 & 可检验判据 & 责任归属 \\
+\hline
+L1 自主执行 & 智能体独立决策并直接下发 & 全流程无人工环节 & 智能体（规则与参数承担） \\
+L2 人工确认 & 智能体出首推，人审阅采纳/否决 & 存在确认记录与结论 & 人（签字的是人） \\
+L3 人工接管 & 人从头处理，智能体退出 & 接管记录 & 人 \\
+\hline
+\end{tabular}
+\end{center}
+
+七条规则中，B0 常规自主、B1 高价值件（$\geq$5000 元，禁止 L1）、B3 天气全局降级（按批次而非逐单）、
+B5 准确率校验失败回退、B6 异常类型（改址/无人接/拒收）已实现并产生日志；
+B2 时效违约风险、B4 客户特殊要求已定义但未接入，本文不声称其生效。
+
+\subsection{“重塑 vs 加速”判定}
+仅提速属加速，不满足题意。本文用三问判定：Q1 最终决定权归谁；Q2 责任主体是否改变；
+Q3 人是否逐单过目。判定结果：常规匹配为\textbf{全转移}（三问全过）；改址重调度为\textbf{部分转移}
+（计算与重排转移、客户沟通保留）；高价值件为\textbf{明确不转移}；天气与拒收处置仅\textbf{加速}。
+把“不该转移的”明确列出，是方案可信度的来源。
+
+\subsection{现状模拟规则}
+\begin{enumerate}
+  \item 每个任务均有唯一匹配环节；异常任务在匹配后再产生异常重调度环节。
+  \item 常规任务以 50\% 概率由规则引擎匹配（2 秒），其余人工（12 秒）。
+  \item 异常任务匹配与重调度均人工（60 秒），规则引擎不介入。
+  \item 高价值件由人工处理，签收确认发生在派送环节，不计入决策周期。
+  \item 不计排队：同批任务视为并发，周期等于处理时长（与 §六 示例同口径，列为局限）。
+\end{enumerate}
+
+\subsection{重塑原型规则}
+常规任务由智能体自主匹配（1.5 秒），以 93\% 概率通过准确率校验，未通过则回退人工接管（75 秒），
+回退耗时单列、不并入周期。异常任务由智能体生成方案（6 秒）后人工确认（10 秒），
+以 82.5\% 概率采纳，否决则转接管。高价值件保留匹配时点，智能体出首推、人工确认，禁止 L1。
+天气全局事件开启时，受影响时段整批转人工接管（B3），避免 N 次逐单回退。
+
+\subsection{参数取值与团队假设}
+共登记 26 条参数，其中 14 条为团队假设，取值规则限定为实测、区间中值、§六示例值、情景开关、团队设定五种。
+关键取值：准确率 93\%、采纳率 82.5\%、回退率上限 10\%、人工接管 75 秒。
+取中值者一律标注“团队假设”并以敏感性分析覆盖不确定性；数据包要求“团队设定并论证”的准确率，
+其论证见 §3.2 的临界值扫描。
+
+\subsection{日志与指标口径}
+日志为长表，每行表示一个任务在一个环节的一次决策，记录调度触发时刻与决策完成时刻两个时间戳，
+使官方公式 $\sum(\text{完成}-\text{触发})/\text{任务数}$ 可直接复算；时长列仅作核对。
+人工介入率按任务去重；回退率分母为全自主任务（确认单、接管单不计入）。
+
+\section{结果与验证}
+
+\subsection{主结果}
+\begin{center}
+\small
+\begin{tabular}{lcccc}
+\hline
+指标 & 现状 & 重塑 & 变化 & 日志位置 \\
+\hline
+平均决策周期·匹配（秒/单） & 7.31 & 1.52 & $-79.2\%$ & 各 1000 行 \\
+平均决策周期·异常（秒/件） & 60.00 & 28.19 & $-53.0\%$ & 各 80 行 \\
+人工介入率（\%） & 53.10 & 15.50 & $-70.8\%$ & 531 / 155 任务 \\
+回退率（\%） & 不适用 & 7.95 & 上限 10\% & 73 / 918 任务 \\
+\hline
+\end{tabular}
+\end{center}
+重塑侧人工确认 82 次、采纳 69 次，实测采纳率 84.2\%（设定 82.5\%，差异为抽样波动）；
+回退额外耗时合计 5475 秒，单列不并入周期。
+
+\subsection{敏感性分析}
+\textbf{A 重塑侧（准确率 $\times$ 采纳率，9 组）}：匹配周期恒为 1.52 秒，因两参数只改变分支走向；
+回退率区间 2.94\%--10.57\%，9 组中 6 组满足 10\% 上限，超限组全部落在准确率 90\%。
+\textbf{B 现状侧（人工耗时 $\times$ 引擎比例，9 组）}：匹配周期降幅 66.7\%--85.1\%；
+即使取对现状最有利的“人工 8 秒 + 引擎 60\%”，降幅仍达 66.7\%。
+\textbf{C 天气情景}：8\% 时段整体降级时，匹配周期升至 7.4 秒（现状 7.31 秒），
+效率优势消失但回退率不放大——B3 属止损机制而非提效机制，此边界如实报告。
+\textbf{D 区域熔断}：近 10 单 $\geq$3 次回退即冻结 10 单，可将回退率压至 7.63\%，
+代价是介入率升至 20.10\%，故默认关闭、仅作安全阀。
+\textbf{E 临界准确率}：按 0.5 个百分点扫描，回退率不超过 10\% 的最低准确率为 91.0\%；
+本队取值 93\% 留有 2.1 个百分点余量。
+
+\subsection{边界生效的日志取证}
+每条规则均可在日志中定位：B1 高价值件行的 \texttt{owner} 为 \texttt{agent+human\_confirm} 且
+\texttt{confirm\_accepted} 非空；B5 回退行 \texttt{is\_fallback=true} 且 \texttt{fallback\_handling\_sec=75}；
+B3 降级行 \texttt{boundary=B3} 且 \texttt{owner=human\_takeover}；
+熔断行 \texttt{note=circuit\_open}。日志校验器对 12 项约束强制检查（如高价值件不得自主执行），
+不通过即抛异常，从机制上防止“声称生效但日志无据”。
+
+\subsection{局限}
+\begin{enumerate}
+  \item 不计排队：周期等于处理时长，未刻画任务到达与并发争用；若计入排队，两侧周期均会上升。
+  \item 独立抽签假设：准确率与采纳率按任务独立同分布抽样，未刻画区域性、时段性聚集。
+  \item 无原始单量数据：1000 单为按参数构造，绝对数值不代表真实网点，结论应看相对降幅。
+  \item B2、B4 未接入：时效违约风险与客户特殊要求仅定义未实现，实际部署前须补齐。
+\end{enumerate}
+
+\section{结论}
+本文将“决策权转移”操作化为可检验的三问与三级边界，并在同组 1000 单上完成双跑验证：
+常规匹配的最终决定权已从人转移到智能体，匹配周期下降 79.2\%、人工介入率由 53.10\% 降至 15.50\%，
+回退率 7.95\% 低于自设 10\% 上限。方案的可信度不来自“全自动”，而来自明确划出不转移的边界：
+高价值件保留人工确认、天气全局事件整批降级、准确率低于 91.0\% 不得开放自主执行。
+适用条件为：智能体自主执行准确率不低于 91\%、异常类型限于改址/无人接/拒收三类、
+且具备逐单可追溯的日志能力。
+
+\section*{附录}
+\subsection*{A\quad 关键参数与假设}
+准确率 93\%（区间 90\%--97\%，团队假设）、采纳率 82.5\%（75\%--90\%，团队假设）、
+回退率上限 10\%（团队设定）、人工接管 75 秒（30--120 秒，团队假设）。
+完整 26 条参数及逐条理由见随附材料 \texttt{docs/参数取值决策表.md}。
+
+\subsection*{B\quad 复现方式}
+运行 \texttt{python tools/run\_all.py} 生成 \texttt{logs/current.csv}、\texttt{logs/reshaped.csv}
+与指标文件；运行 \texttt{python tools/sensitivity.py} 生成敏感性分析。种子固定，两次运行结果一致。
+
+\subsection*{C\quad AI 使用披露}
+本文的 LaTeX 排版、表格生成脚本与部分文字初稿由 AI 助手辅助起草，所有数值均由本队脚本运行产生
+并逐项人工复核；官方数据包原始文件未上传给 AI，仅以结构摘要（表名、字段、区间、口径原文）形式协作。
+
+\clearpage
+\begin{thebibliography}{9}
+\bibitem[Solomon(1987)]{solomon1987}
+Solomon, M. M. 1987. Algorithms for the vehicle routing and scheduling problems with time window constraints.
+\emph{Operations Research} 35(2): 254--265.
+
+\bibitem[Russell and Norvig(2021)]{russell2021}
+Russell, S., P. Norvig. 2021. \emph{Artificial Intelligence: A Modern Approach}. 4th ed. Pearson.
+
+\bibitem[顺丰杯组委会(2026)]{sfcup2026}
+顺丰杯组委会. 2026. 赛题 1.1 配套数据包 SF-AI-DP-2026-V1 及数据说明. 内部模拟数据包.
+\end{thebibliography}
+
+\end{document}

@@ -25,12 +25,15 @@ FLOW = "current"
 TICK = 0.5  # 任务到达间隔（秒），仅用于时间轴，不影响周期均值
 
 
-def simulate(tasks: list[Task], seed: int = PP.SEED) -> list[dict]:
+def simulate(tasks: list[Task], seed: int = PP.SEED,
+             overrides: dict | None = None) -> list[dict]:
     rnd = random.Random(seed + 1)
-    engine_ratio = PP.get("cur_engine_ratio")
-    engine_sec = PP.get("cur_engine_sec")
-    manual_sec = PP.get("cur_match_manual_sec")
-    anomaly_sec = PP.get("cur_anomaly_manual_sec")
+    ov = overrides or {}
+    get = lambda k: ov.get(k, PP.get(k))          # noqa: E731
+    engine_ratio = get("cur_engine_ratio")
+    engine_sec = get("cur_engine_sec")
+    manual_sec = get("cur_match_manual_sec")
+    anomaly_sec = get("cur_anomaly_manual_sec")
 
     rows: list[dict] = []
     for t in tasks:

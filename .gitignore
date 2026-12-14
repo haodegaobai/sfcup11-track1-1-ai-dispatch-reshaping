@@ -26,6 +26,8 @@ venv/
 *.fdb_latexmk
 *.fls
 paper/build/
+/paper/main.pdf
+/paper/page*.png
 
 # ---- 编辑器/系统 ----
 .vscode/
