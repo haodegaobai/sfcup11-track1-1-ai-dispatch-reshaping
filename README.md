@@ -27,7 +27,7 @@ sfcup11/
 
 ## 开工前必读（顺序）
 
-1. `docs/踩坑日志.md` —— #1~#12，全部结论必须遵守
+1. `docs/踩坑日志.md` —— #1~#13，全部结论必须遵守
 2. `docs/日志字段规范_v2.md` —— 长表 + 时间戳，指标唯一口径
 3. `docs/参数取值决策表.md` —— 26 条参数，14 条团队假设
 4. `docs/待校准清单.md` —— 哪些已结案、哪些还要外部确认
@@ -44,11 +44,12 @@ sfcup11/
 | 回退率 | 不适用 | 7.52%（69/918） | 上限 10% |
 
 关键边界：单种子 0.5 个百分点扫描的首个通过档为 90.0%（回退率 9.59%），但固定同批任务更换 1000 个决策种子后，90% 档 **48.9%** 超限、93% 档 1/1000、97% 档 0；故 90% 只是单种子通过档而非上线门槛，本队取 93% 留约 2.5 个百分点余量。
-论文：`paper/main.tex`（官方模板）→ `paper/main.pdf`（6 页：首页 1 + 正文 4 + 参考文献 1）。
+论文：`paper/main.tex`（官方模板）→ `paper/main.pdf`（8 页：首页 1 + 正文/附录 6 + 参考文献 1）。
+插图：`paper/figures/fig1_decision_chain.pdf`、`fig2_metrics.pdf`，由 `tools/make_figures.py` 生成。
 
 ## 环境
 
-- Python 3.13（pandas / numpy / openpyxl / pymupdf）
+- Python 3.13（pandas / numpy / openpyxl / pymupdf / matplotlib 3.10.8）
 - XeLaTeX（MiKTeX 25.12），仿宋 + Times New Roman 可用
 
 ## 命令
@@ -57,8 +58,10 @@ sfcup11/
 python sim/params.py            # 参数自检（26 条 / 14 条假设）
 python tools/gen_param_table.py # 生成参数决策表
 python tools/run_all.py         # 现状 vs 重塑双跑 → 日志 + §五指标表
-python tools/sensitivity.py     # 敏感性 A/B/C/D/E 组 → docs/敏感性分析.md
-python tools/build_paper.py     # 编译论文两遍 + 页数/缺字自检
+python tools/sensitivity.py     # 敏感性 A–F 组 + 多种子复核 → docs/敏感性分析.md
+python tools/make_figures.py    # 生成论文图 1/图 2（PDF 可逐字节复现）
+python tools/gen_log_examples.py # 从真实 CSV 抽取日志规范示例 + 文档示例代码端到端比对
+python tools/build_paper.py     # 编译论文两遍 + 数字比对 + 页数/缺字自检
 ```
 
 ## 合规

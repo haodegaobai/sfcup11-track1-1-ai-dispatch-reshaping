@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""一条命令跑完：1000 单 → 现状模拟 → 重塑原型 → 指标 → 填 §五 模板
+"""一条命令跑完：全部任务 → 现状模拟 → 重塑原型 → 指标 → 填 §五 模板
 
 用法:
     python tools/run_all.py
@@ -60,8 +60,12 @@ def excerpt_table(rows: list[dict], flow: str, limit: int = 6) -> list[str]:
 
 
 def main() -> None:
-    (ROOT / "logs").mkdir(exist_ok=True)
-    (ROOT / "output").mkdir(exist_ok=True)
+    # 审计 24/D5：入口先强制参数自检，失败以非零状态退出
+    issues = PP.validate()
+    if issues:
+        raise SystemExit("参数自检未通过:\n  " + "\n  ".join(issues))
+    for d in ("logs", "output", "docs"):
+        (ROOT / d).mkdir(exist_ok=True)
 
     tasks = T.generate()
     gen = T.summarize(tasks)
@@ -114,7 +118,8 @@ def main() -> None:
       f"**{new['match_recovery_sec']} 秒** | −{imp['match_recovery_drop_pct']}% | "
       f"重塑回退接管 {new['fallback_extra_sec']:.0f} 秒计入 |")
     a(f"| 匹配含回退 P95 | 逐任务匹配耗时+回退接管，经验 95% 分位 | "
-      f"{cur['p95_match_recovery_sec']} 秒 | {new['p95_match_recovery_sec']} 秒 | — | 长尾来自 75 秒接管 |")
+      f"{cur['p95_match_recovery_sec']} 秒 | {new['p95_match_recovery_sec']} 秒 | — | "
+      f"长尾来自 {PP.get('ai_takeover_sec'):.0f} 秒接管 |")
     a(f"| 异常周期 P95 | 异常环节耗时，经验 95% 分位 | "
       f"{cur['p95_cycle_anomaly_sec']} 秒 | {new['p95_cycle_anomaly_sec']} 秒 | — | 长尾来自否决接管 |")
     a(f"| 回退率 | 回退任务数/自主执行任务数 | 不适用 | **{new['fallback_rate']:.2%}** | "
@@ -138,7 +143,8 @@ def main() -> None:
     a("")
     a("## 口径说明（必须随表提交）")
     a("")
-    a("1. **匹配周期分母 = 全部任务数**。高价值件保留匹配决策时点（坑#8），因此现状与重塑分母同为 1000，可直接比较。")
+    a(f"1. **匹配周期分母 = 全部任务数**。高价值件保留匹配决策时点（坑#8），因此现状与重塑分母同为 "
+      f"{len(tasks)}，可直接比较。")
     a("2. **异常周期分母 = 异常任务子集**（现状 "
       f"{cur['counts']['anomaly_tasks']} / 重塑 {new['counts']['anomaly_tasks']}）。回退转接管不并入异常周期（坑#3）。")
     a("3. **人工介入率按任务去重**：同一任务多个环节介入只计 1 次。")
@@ -156,11 +162,17 @@ def main() -> None:
       "仅为替换分母的算术对照，不是纠正值。")
     a(f"5. **回退额外耗时单列**：{new['fallback_extra_sec']:.0f} 秒，不并入首次匹配周期；"
       f"若并入，累计匹配周期为 {new['match_recovery_sec']} 秒（−{imp['match_recovery_drop_pct']}%）。")
-    a(f"6. **异常周期含否决接管成本**：异常环节确认被否决的 "
-      f"{new['counts']['confirm_cases'] - new['counts']['confirm_accepted']} 单，其接管耗时计入异常周期，"
-      "属对重塑侧更保守的报法；若按 B5 同口径把 "
-      f"{PP.get('ai_takeover_sec'):.0f} 秒单列，异常周期为 16.5 秒；"
-      "若整行剔除否决行（分母改为 68），剩余均值 1122/68 亦为 16.5 秒。")
+    a_take = PP.get("ai_takeover_sec")
+    a_rows = [r for r in new_rows if r["stage"] == "anomaly"]
+    rej_rows = [r for r in a_rows if r.get("confirm_accepted") is False]
+    keep_rows = [r for r in a_rows if r.get("confirm_accepted") is not False]
+    sep_anom = (sum(r["dur_sec"] for r in a_rows) - len(rej_rows) * a_take) / len(a_rows)
+    keep_anom = sum(r["dur_sec"] for r in keep_rows) / len(keep_rows)
+    a(f"6. **异常周期含否决接管成本**：异常环节确认被否决的 {len(rej_rows)} 单，"
+      "其接管耗时计入异常周期，属对重塑侧更保守的报法；若按 B5 同口径把 "
+      f"{a_take:.0f} 秒单列，异常周期为 {sep_anom:.1f} 秒；"
+      f"若整行剔除否决行（分母改为 {len(keep_rows)}），剩余均值 "
+      f"{sum(r['dur_sec'] for r in keep_rows):.0f}/{len(keep_rows)} 亦为 {keep_anom:.1f} 秒。")
     a("7. **现状介入率校验**：模拟得 "
       f"{cur['intervention_rate']:.1%}，与 §六 示例「按 55% 计」同量级（偏差 "
       f"{(cur['intervention_rate'] - PP.get('cur_intervention_ref')) * 100:+.1f} 个百分点），说明模拟规则未写错。")

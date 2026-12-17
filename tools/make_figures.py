@@ -4,8 +4,8 @@
 纪律
 ----
 1. 图上所有数字均从 output/metrics.json 与 sim/params.py 读取，**禁止手写字面量**
-   （踩坑 #11：文档数字手写 → 参数一改就与数据脱节）。仅图 1 的流程耗时来自
-   docs/决策链现状.md 的现状口径，属"机理解释"而非指标，故以常量集中在此并注明出处。
+   （踩坑 #11：文档数字手写 → 参数一改就与数据脱节；审计 21/40.8：图 1 的耗时与区间
+   也改为从参数表读取，不再保留 2/12/60 等重复常量）。
 2. PDF 可复现：显式传 metadata={"CreationDate": None, "ModDate": None}，
    使 matplotlib 不写入生成时间；连续两次运行应逐字节一致（踩坑 #13）。
 3. 黑白打印可读：现状/重塑用填充与线型区分，不只靠颜色。
@@ -35,9 +35,16 @@ M = json.loads((ROOT / "output" / "metrics.json").read_text(encoding="utf-8"))
 CUR, NEW = M["current"], M["reshaped"]
 CAP = PP.get("metric_fallback_cap")
 
-# 现状流程的环节耗时（来源：docs/决策链现状.md，属机理说明，不是指标）
-T_MATCH_ENGINE, T_MATCH_MANUAL = 2, 12
-T_ADDR_MANUAL = 60
+# 环节耗时与区间统一从参数真源读取（审计 21/40.8：删除重复常量）
+def P(pid: str) -> dict:
+    return next(p for p in PP.PARAMS if p["id"] == pid)
+
+
+T_MATCH_ENGINE = PP.get("cur_engine_sec")
+T_MATCH_MANUAL = PP.get("cur_match_manual_sec")
+T_ADDR_MANUAL = PP.get("cur_anomaly_manual_sec")
+AI_MATCH = PP.get("ai_match_sec")
+AI_TAKEOVER = PP.get("ai_takeover_sec")
 
 plt.rcParams.update({
     "font.family": ["Times New Roman", "FangSong"],
@@ -96,13 +103,14 @@ def figure1() -> None:
     # 主节点：常规订单匹配（勿用全角空格：混排字体回退会把数字叠到汉字上，踩坑 #13）
     box(ax, 25, 80.5, 50, 9.4,
         "① 常规订单匹配（覆盖 100% 任务）\n"
-        f"决策 · 主打节点  引擎 {T_MATCH_ENGINE} s / 人工 {T_MATCH_MANUAL} s",
+        f"决策 · 主打节点  引擎 {T_MATCH_ENGINE:g} s / 人工 {T_MATCH_MANUAL:g} s",
         fill="0.93", lw=1.3, fs=7.4)
 
     # 五个次级决策点
     bw, gap, y2, h2 = 18.6, 1.1, 63.0, 10.4
+    p_addr = P("cur_anomaly_manual_sec")
     nodes = [
-        (f"② 改址重调度\n人工 30\u201390 s（取 {T_ADDR_MANUAL}）", False),
+        (f"② 改址重调度\n人工 {p_addr['low']}\u2013{p_addr['high']} s（取 {T_ADDR_MANUAL:g}）", False),
         ("③ 无人接二次派送\n人工", False),
         ("④ 拒收退货处置\n人工", False),
         ("⑤ 高价值件审批\n人工（\u22655000 元）", False),
@@ -138,9 +146,9 @@ def figure1() -> None:
 
     # L1
     box(ax, 2.7, 35.6, 27.6, 8.2,
-        "B0 常规自主\n① 智能体直接下发（1.5 s）", fs=6.9)
+        f"B0 常规自主\n① 智能体直接下发（{AI_MATCH:g} s）", fs=6.9)
     box(ax, 2.7, 25.4, 27.6, 7.6,
-        "B5 准确率校验未通过\n回退 \u2192 L3（75 s）", fs=6.9)
+        f"B5 准确率校验未通过\n回退 \u2192 L3（{AI_TAKEOVER:g} s）", fs=6.9)
 
     # L2
     box(ax, 34.2, 35.6, 31.6, 8.2,
@@ -157,7 +165,7 @@ def figure1() -> None:
     box(ax, 69.7, 35.6, 27.6, 8.2,
         "B3 天气全局事件 ⑥\n整段降级、整批转人工", fs=6.9)
     box(ax, 69.7, 25.0, 27.6, 8.0,
-        "B5 回退接管\n人从头处理（75 s）", fs=6.9)
+        f"B5 回退接管\n人从头处理（{AI_TAKEOVER:g} s）", fs=6.9)
     box(ax, 69.7, 15.0, 27.6, 7.2,
         "B1 / B6 确认被否决\n\u2192 接管", fs=6.9)
 
@@ -219,8 +227,10 @@ def figure2() -> None:
              f"{NEW['fallback_rate'] * 100:.2f}%", ha="left", va="center", fontsize=7.0)
     ax2.text(xs2[1] - w / 2, 1.2, "不适用", ha="center", va="bottom",
              fontsize=6.8, color="0.30")
-    ax2.axhline(CAP * 100, linestyle="--", linewidth=0.9, color="black")
-    ax2.text(0.46, CAP * 100 + 1.6, f"上限 {CAP:.0%}", ha="left", va="bottom",
+    # 审计 40.7：上限虚线只覆盖回退率栏，不横跨人工介入率，避免误读
+    ax2.plot([xs2[1] - 0.50, xs2[1] + 0.60], [CAP * 100, CAP * 100],
+             linestyle="--", linewidth=0.9, color="black")
+    ax2.text(xs2[1] - 0.50, CAP * 100 + 1.6, f"上限 {CAP:.0%}", ha="left", va="bottom",
              fontsize=6.8)
     ax2.set_xticks(xs2)
     ax2.set_xticklabels(["人工介入率", "回退率"], fontsize=7.2)

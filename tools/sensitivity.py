@@ -33,6 +33,8 @@ import tasks as T            # noqa: E402
 TASKS = T.generate()
 N = len(TASKS)
 CAP = PP.get("metric_fallback_cap")
+# 审计 21/40.9：所有试验档位从参数真源 sens 读取，脚本内不另存一份（D6）
+BANDS = {p["id"]: list(p["sens"]) for p in PP.PARAMS if p.get("sens")}
 
 
 def run_reshaped(**kw) -> dict:
@@ -76,6 +78,8 @@ def multiseed_exceed(acc: float, seeds: int = 1000) -> dict:
 
 
 def main() -> None:
+    for d in ("output", "docs"):
+        (ROOT / d).mkdir(exist_ok=True)
     base_cur = run_current()
     base_new = run_reshaped()
     base_imp = M.improvement(base_cur, base_new)
@@ -106,8 +110,8 @@ def main() -> None:
     a("")
 
     # ---------------- A 准确率 × 采纳率 ----------------
-    accs = [0.90, 0.93, 0.97]
-    accepts = [0.75, 0.825, 0.90]
+    accs = BANDS["ai_accuracy"]
+    accepts = BANDS["ai_accept_rate"]
     A = []
     for acc in accs:
         for ac in accepts:
@@ -144,8 +148,8 @@ def main() -> None:
     a("")
 
     # ---------------- B 现状侧 ----------------
-    mans = [8, 12, 15]
-    ratios = [0.40, 0.50, 0.60]
+    mans = BANDS["cur_match_manual_sec"]
+    ratios = BANDS["cur_engine_ratio"]
     B = []
     for man in mans:
         for ratio in ratios:
@@ -174,7 +178,7 @@ def main() -> None:
 
     # ---------------- C 天气情景 ----------------
     C = []
-    for w in [0.0, 0.02, 0.08]:
+    for w in BANDS["anom_weather"]:
         r = run_reshaped(weather_window=w)
         C.append({"window": w, "match": r["avg_cycle_match_sec"], "interv": r["intervention_rate"],
                   "fallback": r["fallback_rate"], "manual": r["counts"]["manual_tasks"]})
@@ -303,15 +307,16 @@ def main() -> None:
 
     # ---------------- F 时间参数单因素 ----------------
     f_cases = [
-        ("ai_match_sec", [0.5, 1.5, 2.0], "reshaped"),
-        ("ai_anomaly_sec", [3, 6.5, 10], "reshaped"),
-        ("ai_confirm_sec", [5, 10, 15], "reshaped"),
-        ("ai_takeover_sec", [30, 75, 120], "reshaped"),
-        ("cur_engine_sec", [1, 2, 3], "current"),
-        ("cur_anomaly_manual_sec", [30, 60, 90], "current"),
+        ("ai_match_sec", "reshaped"),
+        ("ai_anomaly_sec", "reshaped"),
+        ("ai_confirm_sec", "reshaped"),
+        ("ai_takeover_sec", "reshaped"),
+        ("cur_engine_sec", "current"),
+        ("cur_anomaly_manual_sec", "current"),
     ]
     F = []
-    for pid, bands, flow in f_cases:
+    for pid, flow in f_cases:
+        bands = BANDS[pid]
         for v in bands:
             r = (run_reshaped if flow == "reshaped" else run_current)(overrides={pid: v})
             F.append({"param": pid, "flow": flow, "value": v,
@@ -360,10 +365,9 @@ def main() -> None:
 
     # ---------------- E 临界准确率 + 多种子复核 ----------------
     crit = critical_accuracy()
-    ms = [multiseed_exceed(v) for v in (0.90, 0.93, 0.97)]
-    ms_by_acc = {x["accuracy"]: x for x in ms}
-    ms90, ms93, ms97 = ms_by_acc[0.90], ms_by_acc[0.93], ms_by_acc[0.97]
-    a90 = next(x for x in A if x["accuracy"] == 0.90)
+    ms = [multiseed_exceed(v) for v in accs]
+    ms90, ms93, ms97 = ms[0], ms[1], ms[2]
+    a90 = next(x for x in A if x["accuracy"] == accs[0])
     a("## E 临界准确率扫描（单种子）与多种子复核")
     a("")
     a("### 单种子扫描（0.5 个百分点步长）")

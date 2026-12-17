@@ -118,8 +118,8 @@ PARAMS: list[dict] = [
 
     dict(id="cur_engine_sec", name="规则引擎匹配耗时", unit="秒/单",
          src="数据包·现状调度规则 第4行", low=1, high=3, value=2,
-         rule="example_§6", sens=None, status="confirmed",
-         reason="§六 示例用 2 秒/单。",
+         rule="example_§6", sens=[1, 2, 3], status="confirmed",
+         reason="§六 示例用 2 秒/单。敏感性档取区间下界 1、本值 2、上界 3（F 组）。",
          assumption=False),
 
     dict(id="cur_confirm_steps", name="人工确认环节数量（现状流程）", unit="个/单",
@@ -292,6 +292,11 @@ def validate() -> list[str]:
             problems.append(f"{pid}: rule={p['rule']} 必须标注 assumption=True")
         if p.get("low") is not None and not (p["low"] <= p["value"] <= p["high"]):
             problems.append(f"{pid}: 取值 {p['value']} 越界 [{p['low']}, {p['high']}]")
+        # 审计 24/D5：rule=midpoint 的取值必须等于区间中值（不能只是标了 midpoint）
+        if p["rule"] == "midpoint" and p.get("low") is not None and p.get("high") is not None:
+            mid = (p["low"] + p["high"]) / 2
+            if abs(p["value"] - mid) > 1e-9:
+                problems.append(f"{pid}: rule=midpoint 但取值 {p['value']} ≠ 区间中值 {mid}")
     # 自洽性：三项异常发生率之和应等于异常件比例
     total = P["anom_addr"] + P["anom_reject"] + P["anom_no_answer"]
     if abs(total - P["scene_anomaly_total"]) > 1e-9:
@@ -300,8 +305,10 @@ def validate() -> list[str]:
 
 
 if __name__ == "__main__":
+    import sys
     issues = validate()
     print(f"参数条数: {len(PARAMS)}   假设数: {sum(1 for p in PARAMS if p['assumption'])}")
     print("自检:", "通过" if not issues else "发现问题")
     for i in issues:
         print("  -", i)
+    sys.exit(1 if issues else 0)
