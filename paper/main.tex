@@ -23,9 +23,10 @@
 \OneAndAHalfSpacedXI
 \raggedbottom
 \setlength{\parindent}{2em}
-% 类文件把图号写死为 "Figure"（\fnum@figure），此处改为中文「图」，与正文一致
+% 类文件把图号/表号写死为 "Figure"/"Table"，此处改为中文「图」「表」，与正文一致
 \makeatletter
 \renewcommand{\fnum@figure}{图\hskip0.3em\thefigure}
+\renewcommand{\fnum@table}{表\hskip0.3em\thetable}
 \makeatother
 \bibpunct[, ]{(}{)}{,}{a}{}{,}
 \providecommand{\newblock}{\ }
@@ -245,6 +246,29 @@ $1122/68=16.5$ 秒，与单列口径同值。
 但异常单必经人工确认（B6），不进自主分母；2 条高价值件为 \texttt{agent+human\_confirm}，也不进分母。
 若把 80 条异常单也计入分母，得 $69/998=6.91\%$，该值仅是替换分母的算术对照，不是纠正值。
 
+\paragraph{配对转移方向。}
+把两侧日志按 \texttt{task\_id} 联结，人工介入变化不只是净数 531$\rightarrow$151：
+两侧都需人工 112 单，仅现状需人工 419 单，仅重塑需人工 39 单，两侧都免人工 430 单（表~\ref{tab:paired}）。
+净减少 380 单 $=419-39$；规模虽小，这 39 单是重塑后\textbf{新增}的人工介入，来自高价值件确认或准确率校验未通过后的回退，
+不能只报净降幅而隐去转移方向。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{按任务配对的人工介入 2$\times$2 表（单位：单）}
+\label{tab:paired}
+\begin{tabular}{lccc}
+\hline
+ & 重塑：需人工 & 重塑：免人工 & 合计 \\
+\hline
+现状：需人工 & 112 & 419 & 531 \\
+现状：免人工 & 39 & 430 & 469 \\
+\hline
+合计 & 151 & 849 & 1000 \\
+\hline
+\end{tabular}
+\end{table}
+
 四指标的现状与重塑对比见图~\ref{fig:metrics}：左图为两个周期，右图为两项比率与回退率上限。
 
 \begin{figure}[htbp]
@@ -289,10 +313,12 @@ B3 降级行 \texttt{boundary=B3} 且 \texttt{owner=human\_takeover}；
 
 \subsection{局限}
 \begin{enumerate}
-  \item 不计排队：周期等于处理时长，未刻画任务到达与并发争用；若计入排队，两侧周期均会上升。
-  \item 独立抽签假设：准确率与采纳率按任务独立同分布抽样，未刻画区域性、时段性聚集。
-  \item 无原始单量数据：1000 单为按参数构造，绝对数值不代表真实网点，结论应看相对降幅。
-  \item B2、B4 未接入：时效违约风险与客户特殊要求仅定义未实现，实际部署前须补齐。
+  \item 无具体指派对象：原型只验证分流机制，未生成候选骑手或方案、未更新负载，也未输出可回放的指派证据链（审计 01）。
+  \item 计时终点不对称：重塑失败在匹配后 1.5 秒即记完成、75 秒接管另列，而确认被否决时整段 91.5 秒计入异常，且无最终完成时间戳，故 79.2\% 只是首次决策口径而非闭环节时率（审计 03）。
+  \item 校验未覆盖非法状态：日志校验器的 15 项约束未对 \texttt{flow/stage/boundary/owner} 许可组合、负接管时长与严格布尔/空值做双向完备校验，非法状态仍可能绕过（审计 17）。
+  \item 现状基线预知异常标签：\texttt{baseline} 在首次匹配时已知后续改址、无人接或拒收事件，而重塑侧不读取该标签，两侧信息集不对称，可能放大现状的人工倾向（审计 09）。
+  \item 抽签替代准确率校验且无资源约束：准确率与采纳率由独立抽签生成，未刻画业务判错、区域聚集、共享调度员排队或人均产能，天气情景也只作用于重塑侧而缺少同天气对照（审计 13/15/16）。
+  \item 无原始单量数据且两条规则未接入：1000 单为参数构造，绝对数值不代表真实网点；B2 时效违约与 B4 客户特殊要求只定义未接入，结论仅针对已模拟的五条规则。
 \end{enumerate}
 
 \section{结论}
@@ -315,8 +341,9 @@ B3 降级行 \texttt{boundary=B3} 且 \texttt{owner=human\_takeover}；
 与指标文件；运行 \texttt{python tools/sensitivity.py} 生成敏感性分析。种子固定，两次运行结果一致。
 
 \subsection*{C\quad AI 使用披露}
-本文的 LaTeX 排版、表格生成脚本与部分文字初稿由 AI 助手辅助起草，所有数值均由本队脚本运行产生
-并逐项人工复核；官方数据包原始文件未上传给 AI，仅以结构摘要（表名、字段、区间、口径原文）形式协作。
+本文的 LaTeX 排版、表格生成脚本与部分文字初稿由 AI 助手辅助起草；全部数值由本队脚本从日志复算，
+并由 AI 辅助交叉校验，未逐项人工独立复核，作者对最终内容负责。官方数据包原始文件未上传给 AI，
+仅以结构摘要（表名、字段、区间、口径原文）形式协作。
 
 \clearpage
 \begin{thebibliography}{9}
