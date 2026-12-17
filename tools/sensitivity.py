@@ -44,14 +44,35 @@ def run_current(**kw) -> dict:
 
 
 def critical_accuracy(lo: float = 0.80, hi: float = 0.99, step: float = 0.005) -> float | None:
-    """扫描：找到使回退率 <= CAP 的最低准确率（步长 0.5 个百分点）。"""
+    """单种子扫描：找到使（未舍入的）回退率 <= CAP 的最低准确率（步长 0.5 个百分点）。"""
     x = lo
     while x <= hi + 1e-9:
         r = run_reshaped(overrides={"ai_accuracy": round(x, 4)})
-        if r["fallback_rate"] <= CAP:
+        c = r["counts"]
+        if c["fallback_tasks"] <= CAP * c["autonomous_tasks"]:
             return round(x, 3)
         x = round(x + step, 4)
     return None
+
+
+def multiseed_exceed(acc: float, seeds: int = 1000) -> dict:
+    """固定同一批任务，只更换决策种子 0..seeds-1，统计回退率超过上限的次数（审计 02/05）。"""
+    exc = 0
+    fb_list: list[int] = []
+    for s in range(seeds):
+        rows = agent_flow.simulate(TASKS, seed=s, overrides={"ai_accuracy": acc})
+        auto = [r for r in rows if r["stage"] == "match"
+                and ((r["owner"] == "agent" and r["type"] == "normal")
+                     or r["owner"] == "fallback_takeover")]
+        fb = sum(1 for r in auto if r["is_fallback"])
+        fb_list.append(fb)
+        if fb > CAP * len(auto):
+            exc += 1
+    fb_sorted = sorted(fb_list)
+    return {"accuracy": acc, "seeds": seeds, "exceed": exc,
+            "exceed_rate": round(exc / seeds, 4),
+            "fallback_min": fb_sorted[0], "fallback_median": fb_sorted[seeds // 2],
+            "fallback_max": fb_sorted[-1]}
 
 
 def main() -> None:
@@ -65,16 +86,20 @@ def main() -> None:
     a("")
     a(f"> 种子 `{PP.SEED}`，样本 `{N}` 单，固定同一批任务；每次只改一个维度。")
     a("> 目的：①回应「区间中值是否稳健」；②回应「现状基线是否被高估」；")
-    a("> ③求出满足回退率上限所需的最低准确率。")
+    a("> ③单种子临界准确率扫描 + 多种子超限复核。")
     a(">")
     a("> **本文件所有结论句由脚本插值生成，无手写数字**；若参数改动，重跑即同步。")
     a("")
     a("## 基准（中值取值）")
     a("")
     a(f"匹配 {base_cur['avg_cycle_match_sec']} → {base_new['avg_cycle_match_sec']} 秒"
-      f"（−{base_imp['cycle_match_drop_pct']}%）｜"
+      f"（−{base_imp['cycle_match_drop_pct']}%，首次决策口径；计入回退接管后累计 "
+      f"{base_cur['match_recovery_sec']} → {base_new['match_recovery_sec']} 秒，"
+      f"−{base_imp['match_recovery_drop_pct']}%；"
+      f"P95 {base_cur['p95_match_recovery_sec']} → {base_new['p95_match_recovery_sec']} 秒）｜"
       f"异常 {base_cur['avg_cycle_anomaly_sec']} → {base_new['avg_cycle_anomaly_sec']} 秒"
-      f"（−{base_imp['cycle_anomaly_drop_pct']}%）｜"
+      f"（−{base_imp['cycle_anomaly_drop_pct']}%；P95 {base_cur['p95_cycle_anomaly_sec']} → "
+      f"{base_new['p95_cycle_anomaly_sec']} 秒）｜"
       f"介入 {base_cur['intervention_rate']:.2%} → {base_new['intervention_rate']:.2%}"
       f"（−{base_imp['intervention_drop_pct']}%）｜"
       f"回退 {base_new['fallback_rate']:.2%}")
@@ -87,26 +112,31 @@ def main() -> None:
     for acc in accs:
         for ac in accepts:
             r = run_reshaped(overrides={"ai_accuracy": acc, "ai_accept_rate": ac})
+            c = r["counts"]
+            # 阈值比较用未舍入的整数交叉乘积：回退数 > 上限 × 分母（审计 28）
+            over = c["fallback_tasks"] > CAP * c["autonomous_tasks"]
             A.append({"accuracy": acc, "accept": ac,
                       "match": r["avg_cycle_match_sec"], "anom": r["avg_cycle_anomaly_sec"],
-                      "interv": r["intervention_rate"], "fallback": r["fallback_rate"]})
+                      "interv": r["intervention_rate"], "fallback": r["fallback_rate"],
+                      "fb_num": c["fallback_tasks"], "den": c["autonomous_tasks"],
+                      "fb_exact": c["fallback_tasks"] / c["autonomous_tasks"], "over": over})
     a("## A 重塑侧：准确率 × 采纳率（9 组）")
     a("")
     a("| 准确率 | 采纳率 | 匹配周期(s) | 异常周期(s) | 介入率 | 回退率 | 回退率≤10% |")
     a("|---|---|---|---|---|---|---|")
     for x in A:
-        ok = "✅" if x["fallback"] <= CAP else "❌ 超上限"
+        ok = "❌ 超上限" if x["over"] else "✅"
         a(f"| {x['accuracy']:.0%} | {x['accept']:.1%} | {x['match']} | {x['anom']} "
           f"| {x['interv']:.2%} | {x['fallback']:.2%} | {ok} |")
-    worst = max(A, key=lambda x: x["fallback"])
-    best = min(A, key=lambda x: x["fallback"])
-    over = [x for x in A if x["fallback"] > CAP]
+    worst = max(A, key=lambda x: x["fb_exact"])
+    best = min(A, key=lambda x: x["fb_exact"])
+    over = [x for x in A if x["over"]]
     over_txt = (f"超出上限的组全部落在准确率 = {'、'.join(f'{v:.0%}' for v in sorted({x['accuracy'] for x in over}))} 上。"
                 if over else "全部落在上限内。")
     a("")
     a(f"**读数（数据驱动）**：回退率取值区间 **{best['fallback']:.2%} – {worst['fallback']:.2%}**；"
       f"低于上限的组 {len(A) - len(over)}/{len(A)}。{over_txt}"
-      f"匹配周期 {min(x['match'] for x in A)}–{max(x['match'] for x in A)} 秒"
+      f"首次匹配周期 {min(x['match'] for x in A)}–{max(x['match'] for x in A)} 秒"
       f"（降幅 {min((base_cur['avg_cycle_match_sec'] - x['match']) / base_cur['avg_cycle_match_sec'] * 100 for x in A):.1f}%–"
       f"{max((base_cur['avg_cycle_match_sec'] - x['match']) / base_cur['avg_cycle_match_sec'] * 100 for x in A):.1f}%）——"
       "波动来自高价值件（至多 2 单）确认被否决时，接管耗时计入匹配环节；其余任务恒为 1.5 秒。"
@@ -328,26 +358,42 @@ def main() -> None:
             a(f"- `{p['id']}`：{PP.SENS_UNCOVERED_REASON.get(p['id'], '见参数说明')}")
     a("")
 
-    # ---------------- E 临界准确率 ----------------
+    # ---------------- E 临界准确率 + 多种子复核 ----------------
     crit = critical_accuracy()
-    a("## E 临界准确率扫描")
+    ms = [multiseed_exceed(v) for v in (0.90, 0.93, 0.97)]
+    ms_by_acc = {x["accuracy"]: x for x in ms}
+    ms90, ms93, ms97 = ms_by_acc[0.90], ms_by_acc[0.93], ms_by_acc[0.97]
+    a90 = next(x for x in A if x["accuracy"] == 0.90)
+    a("## E 临界准确率扫描（单种子）与多种子复核")
+    a("")
+    a("### 单种子扫描（0.5 个百分点步长）")
     a("")
     if crit is None:
         a("在 80%–99% 区间内未找到满足回退率上限的准确率。")
     else:
-        a(f"按 0.5 个百分点步长扫描，使回退率 ≤ {CAP:.0%} 的**最低准确率为 {crit:.1%}**。")
+        a(f"按 0.5 个百分点步长扫描，使回退率 ≤ {CAP:.0%} 的首个通过档为 **{crit:.1%}**。"
+          "这只是单条随机序列、该网格下的通过值，不是上线门槛。")
         a("")
-        if worst["fallback"] > CAP:
-            a(f"- 官方区间下界 **90%** 对应回退率 {worst['fallback']:.2%}，**已超上限**——"
-              "即「区间内任意取值都合规」不成立，下限不足以支撑自主执行。")
-        else:
-            a(f"- 官方区间下界 **90%** 对应回退率 {worst['fallback']:.2%}，"
-              f"仅低于 {CAP:.0%} 上限 **{(CAP - worst['fallback']) * 100:.2f} 个百分点**——"
-              f"恰好压线。扫描显示再低 0.5 个百分点（{(crit - 0.005) * 100:.1f}%）即超限，"
-              "因此「区间内任意取值都合规」不成立：下界就是红线，不能当作安全取值。")
+        a(f"- 官方区间下界 **90%** 在该种子下回退率 {a90['fallback']:.2%}"
+          f"（{a90['fb_num']}/{a90['den']}），"
+          f"{'已超上限。' if a90['over'] else f'仅低于 {CAP:.0%} 上限 {(CAP - a90['fallback']) * 100:.2f} 个百分点，属压线。'}")
         a(f"- 本队取值 **93%** 时回退率 {base_new['fallback_rate']:.2%}，"
           f"距上限余量 {(CAP - base_new['fallback_rate']) * 100:.1f} 个百分点。")
-        a(f"- 因此论文的论证不是「93% 在区间内」，而是「**{crit:.1%} 是合规红线，93% 是留有余量的选值**」。")
+    a("")
+    a("### 多种子复核（固定同批任务，仅更换决策种子 0–999）")
+    a("")
+    a("| 输入准确率 | 超限次数/种子数 | 实验超限比例 | 回退数 min / 中位 / max |")
+    a("|---|---|---|---|")
+    for x in ms:
+        a(f"| {x['accuracy']:.0%} | {x['exceed']}/{x['seeds']} | {x['exceed_rate']:.1%} "
+          f"| {x['fallback_min']} / {x['fallback_median']} / {x['fallback_max']} |")
+    a("")
+    a(f"- 90% 档（单种子首个通过档）在 {ms90['seeds']} 个决策种子中有 {ms90['exceed']} 次超限"
+      f"（{ms90['exceed_rate']:.1%}）；93% 档 {ms93['exceed']}/{ms93['seeds']}"
+      f"（{ms93['exceed_rate']:.1%}）；97% 档 {ms97['exceed']}/{ms97['seeds']}。")
+    a("- 因此 **90% 是单种子首个通过档，不能写成「合规红线」或上线门槛**；"
+      "93% 也只是本队留余量的模拟参数。准确率本身是算法输入，不能用输出证明真实预测水平；"
+      "部署前须先确定可接受的超限概率与独立校验办法，再用独立数据实测准确率。")
     a("")
 
     # ---------------- 结论 ----------------
@@ -358,16 +404,15 @@ def main() -> None:
     a_drop_match_min = min((base_cur["avg_cycle_match_sec"] - x["match"]) / base_cur["avg_cycle_match_sec"] * 100 for x in A)
     a_drop_match_max = max((base_cur["avg_cycle_match_sec"] - x["match"]) / base_cur["avg_cycle_match_sec"] * 100 for x in A)
     a(f"1. **提升幅度对重塑侧参数不敏感**：准确率 90%–97%、采纳率 75%–90% 全网格内，"
-      f"匹配周期降幅 {a_drop_match_min:.1f}%–{a_drop_match_max:.1f}%，"
+      f"首次匹配周期降幅 {a_drop_match_min:.1f}%–{a_drop_match_max:.1f}%，"
       f"介入率降幅最低仍有 {a_drop_min:.1f}%。"
       "波动只来自高价值件确认被否决；真正随参数变化的是**回退率与异常周期**。")
-    if worst["fallback"] > CAP:
-        cap_txt = f"官方区间下界 90% 会突破上限（{worst['fallback']:.2%}）"
-    else:
-        cap_txt = (f"官方区间下界 90% 对应 {worst['fallback']:.2%}，仅低于上限 "
-                   f"{(CAP - worst['fallback']) * 100:.2f} 个百分点，是压线值")
-    a(f"2. **红线是准确率，不是采纳率**：使回退率 ≤ {CAP:.0%} 需准确率 ≥ **{crit:.1%}**；"
-      f"{cap_txt}。这为「准确率低于该值不得上线自主执行」提供了量化阈值。")
+    crit_label = f"{crit:.1%}" if crit is not None else "无（区间内无通过档）"
+    a(f"2. **准确率阈值是条件结论，不是上线门槛**：单种子 0.5 个百分点网格下首个通过档为 "
+      f"**{crit_label}**；固定同批任务更换 1000 个决策种子后，90% 档超限 "
+      f"{ms90['exceed']}/{ms90['seeds']}（{ms90['exceed_rate']:.1%}），"
+      f"93% 档 {ms93['exceed']}/{ms93['seeds']}（{ms93['exceed_rate']:.1%}）。"
+      "准确率是算法输入，不能用输出证明真实预测水平；部署前需独立数据校验并先定可接受超限概率。")
     a(f"3. **现状基线没有被做低**：即使取「人工 {b_min['manual']} 秒 + 引擎 {b_min['ratio']:.0%}」"
       f"这一对现状最有利的组合，匹配周期降幅仍有 {b_min['drop_match']}%。")
     a(f"4. **兜底机制是止损不是提效**：8% 时段整体降级时，匹配周期回到 {c8['match']} 秒"
@@ -397,10 +442,11 @@ def main() -> None:
                                  "improvement": base_imp},
                     "A_accuracy_accept": A, "B_baseline": B,
                     "C_weather": C, "D_circuit": D, "F_time_params": F,
-                    "E_critical_accuracy": crit},
+                    "E_critical_accuracy": crit, "E_multiseed": ms},
                    ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print(f"A={len(A)} B={len(B)} C={len(C)} D={len(D)} 临界准确率={crit}")
+    print(f"A={len(A)} B={len(B)} C={len(C)} D={len(D)} 单种子临界={crit} "
+          f"90%超限={ms90['exceed']}/{ms90['seeds']}")
     print(f"回退率 {best['fallback']:.2%}–{worst['fallback']:.2%}｜匹配降幅 {b_min['drop_match']}%–{b_max['drop_match']}%")
     print("已生成 docs/敏感性分析.md、output/sensitivity.json")
 

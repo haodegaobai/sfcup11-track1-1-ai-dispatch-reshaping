@@ -18,11 +18,21 @@ def compute(rows: list[dict], total_tasks: int) -> dict:
     m = df[df.stage == "match"]
     a = df[df.stage == "anomaly"]
 
-    # 1) 匹配周期：全部任务的匹配环节
+    # 1) 匹配周期：全部任务的匹配环节（首次决策口径）
     cycle_match = float(m.dur_sec.sum() / m.task_id.nunique())
 
+    # 1b) 含回退接管的累计匹配周期：每任务首次匹配耗时 + 该任务回退接管额外耗时
+    #     （B1；不含排队与派送；现状无回退时与首次匹配相同）
+    fb_by_task = df.groupby("task_id")["fallback_handling_sec"].sum()
+    m_rec = m.dur_sec + m.task_id.map(fb_by_task).fillna(0.0)
+    match_recovery = float(m_rec.sum() / m.task_id.nunique())
+
     # 2) 异常周期：仅异常任务子集（分母=出现异常环节的任务数）
-    cycle_anomaly = float(a.dur_sec.sum() / a.task_id.nunique()) if len(a) else 0.0
+    cycle_anomaly = float(a.dur_sec.sum() / a.task_id.nunique()) if len(a) else None
+
+    # P95（经验分位，线性插值；审计 B2）：无样本返回 None
+    def p95(s) -> float | None:
+        return round(float(s.quantile(0.95)), 3) if len(s) else None
 
     # 3) 人工介入率：按任务去重
     manual_tasks = set(df.loc[df.owner.isin(MANUAL_OWNERS), "task_id"])
@@ -54,7 +64,11 @@ def compute(rows: list[dict], total_tasks: int) -> dict:
     return {
         "total_tasks": total_tasks,
         "avg_cycle_match_sec": round(cycle_match, 3),
-        "avg_cycle_anomaly_sec": round(cycle_anomaly, 3),
+        "match_recovery_sec": round(match_recovery, 3),
+        "p95_cycle_match_sec": p95(m.dur_sec),
+        "p95_match_recovery_sec": p95(m_rec),
+        "avg_cycle_anomaly_sec": None if cycle_anomaly is None else round(cycle_anomaly, 3),
+        "p95_cycle_anomaly_sec": p95(a.dur_sec),
         "intervention_rate": round(intervention, 4),
         "fallback_rate": round(fallback, 4),
         "accept_rate": None if accept is None else round(accept, 4),
@@ -82,9 +96,10 @@ def compute(rows: list[dict], total_tasks: int) -> dict:
 
 def improvement(cur: dict, new: dict) -> dict:
     def drop(a: float, b: float) -> float:
-        return round((a - b) / a * 100, 1) if a else 0.0
+        return round((a - b) / a * 100, 1) if a and b is not None else 0.0
     return {
         "cycle_match_drop_pct": drop(cur["avg_cycle_match_sec"], new["avg_cycle_match_sec"]),
+        "match_recovery_drop_pct": drop(cur["match_recovery_sec"], new["match_recovery_sec"]),
         "cycle_anomaly_drop_pct": drop(cur["avg_cycle_anomaly_sec"], new["avg_cycle_anomaly_sec"]),
         "intervention_drop_pct": drop(cur["intervention_rate"], new["intervention_rate"]),
     }

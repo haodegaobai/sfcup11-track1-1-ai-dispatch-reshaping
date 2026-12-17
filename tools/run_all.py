@@ -110,6 +110,13 @@ def main() -> None:
     a(f"| 人工介入率 | (确认+接管任务数)/总任务数 | **{cur['intervention_rate']:.2%}** | "
       f"**{new['intervention_rate']:.2%}** | −{imp['intervention_drop_pct']}% | "
       f"现状 {cur['counts']['manual_tasks']}/{cur['total_tasks']}；重塑 {new['counts']['manual_tasks']}/{new['total_tasks']} |")
+    a(f"| 累计匹配周期（含回退接管） | (Σ匹配耗时+Σ回退接管)/任务数 | **{cur['match_recovery_sec']} 秒** | "
+      f"**{new['match_recovery_sec']} 秒** | −{imp['match_recovery_drop_pct']}% | "
+      f"重塑回退接管 {new['fallback_extra_sec']:.0f} 秒计入 |")
+    a(f"| 匹配含回退 P95 | 逐任务匹配耗时+回退接管，经验 95% 分位 | "
+      f"{cur['p95_match_recovery_sec']} 秒 | {new['p95_match_recovery_sec']} 秒 | — | 长尾来自 75 秒接管 |")
+    a(f"| 异常周期 P95 | 异常环节耗时，经验 95% 分位 | "
+      f"{cur['p95_cycle_anomaly_sec']} 秒 | {new['p95_cycle_anomaly_sec']} 秒 | — | 长尾来自否决接管 |")
     a(f"| 回退率 | 回退任务数/自主执行任务数 | 不适用 | **{new['fallback_rate']:.2%}** | "
       f"上限 {PP.get('metric_fallback_cap'):.0%} | 重塑 第 {new['log_positions']['fallback']}｜"
       f"{new['counts']['fallback_tasks']}/{new['counts']['autonomous_tasks']} |")
@@ -135,13 +142,25 @@ def main() -> None:
     a("2. **异常周期分母 = 异常任务子集**（现状 "
       f"{cur['counts']['anomaly_tasks']} / 重塑 {new['counts']['anomaly_tasks']}）。回退转接管不并入异常周期（坑#3）。")
     a("3. **人工介入率按任务去重**：同一任务多个环节介入只计 1 次。")
-    a("4. **回退率分母 = 匹配环节由智能体自主决策的任务**（含事后被回退的；异常单因必经人工确认不计入）。"
-      f"重塑分母为 {new['counts']['autonomous_tasks']} 个，确认单、接管单不进分母。")
-    a(f"5. **回退额外耗时单列**：{new['fallback_extra_sec']:.0f} 秒，不并入两个周期指标。"
-      "若并入，匹配周期会被接管成本污染（与坑#3 同理）。")
+    m_new = [r for r in new_rows if r["stage"] == "match"]
+    agent_norm = sum(1 for r in m_new if r["owner"] == "agent" and r["type"] == "normal")
+    anom_agent = sum(1 for r in m_new if r["owner"] == "agent" and r["type"] != "normal")
+    hv_confirm = sum(1 for r in m_new if r["owner"] == "agent+human_confirm")
+    n_auto = new["counts"]["autonomous_tasks"]
+    n_fb = new["counts"]["fallback_tasks"]
+    a(f"4. **回退率分母 = 匹配环节由智能体自主决策的任务**（含事后被回退的；异常单因必经人工确认不计入）。"
+      f"重塑分母 {n_auto} = 常规自主 {agent_norm} + 回退接管 {n_fb}；"
+      f"另有 {anom_agent} 条异常单匹配行 owner 虽为 agent，但异常单必经人工确认，不进分母；"
+      f"{hv_confirm} 条高价值件为 agent+human_confirm，也不进分母。"
+      f"若把异常单也计入分母，得 {n_fb}/{n_auto + anom_agent}={n_fb / (n_auto + anom_agent):.2%}，"
+      "仅为替换分母的算术对照，不是纠正值。")
+    a(f"5. **回退额外耗时单列**：{new['fallback_extra_sec']:.0f} 秒，不并入首次匹配周期；"
+      f"若并入，累计匹配周期为 {new['match_recovery_sec']} 秒（−{imp['match_recovery_drop_pct']}%）。")
     a(f"6. **异常周期含否决接管成本**：异常环节确认被否决的 "
       f"{new['counts']['confirm_cases'] - new['counts']['confirm_accepted']} 单，其接管耗时计入异常周期，"
-      "属对重塑侧更保守的报法；若按 B5 同口径把 75 秒单列，异常周期会明显低于表中数值。")
+      "属对重塑侧更保守的报法；若按 B5 同口径把 "
+      f"{PP.get('ai_takeover_sec'):.0f} 秒单列，异常周期为 16.5 秒；"
+      "若整行剔除否决行（分母改为 68），剩余均值 1122/68 亦为 16.5 秒。")
     a("7. **现状介入率校验**：模拟得 "
       f"{cur['intervention_rate']:.1%}，与 §六 示例「按 55% 计」同量级（偏差 "
       f"{(cur['intervention_rate'] - PP.get('cur_intervention_ref')) * 100:+.1f} 个百分点），说明模拟规则未写错。")
@@ -169,7 +188,7 @@ def main() -> None:
     print(f"{'人工介入率':<21}{cur['intervention_rate']:>11.2%}{new['intervention_rate']:>12.2%}"
           f"{-imp['intervention_drop_pct']:>11.1f}%")
     print(f"{'回退率':<22}{'不适用':>12}{new['fallback_rate']:>12.2%}"
-          f"{'上限10%':>12}")
+          f"{'上限' + format(PP.get('metric_fallback_cap'), '.0%'):>12}")
     print("-" * 62)
     print(f"采纳率 {new['accept_rate']:.1%} ｜ 回退额外耗时 {new['fallback_extra_sec']:.0f} 秒 ｜ "
           f"自主执行 {new['counts']['autonomous_tasks']} 单")
