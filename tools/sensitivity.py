@@ -206,25 +206,45 @@ def main() -> None:
     a("")
 
     # ---------------- D 熔断 ----------------
+    # 每档同时保存分子、分母、被冻结任务编号与其中基准原为回退的单数（复审 07）
+    base_auto_map = {
+        row["task_id"]: row for row in agent_flow.simulate(TASKS)
+        if row["stage"] == "match"
+        and ((row["owner"] == "agent" and row["type"] == "normal")
+             or row["owner"] == "fallback_takeover")
+    }
     D = []
     for c, w in [(None, 10), (3, 10), (2, 10)]:
-        r = run_reshaped(circuit=c, circuit_window=w)
-        opened = sum(1 for row in agent_flow.simulate(TASKS, circuit=c, circuit_window=w)
-                     if row["note"] == "circuit_open")
+        rows = agent_flow.simulate(TASKS, circuit=c, circuit_window=w)
+        r = M.compute(rows, N)
+        auto_rows = [
+            row for row in rows if row["stage"] == "match"
+            and ((row["owner"] == "agent" and row["type"] == "normal")
+                 or row["owner"] == "fallback_takeover")
+        ]
+        fb_rows = [row for row in auto_rows if row["is_fallback"]]
+        frozen_ids = {row["task_id"] for row in rows
+                      if row["stage"] == "match" and row["note"] == "circuit_open"}
+        moved_fb = sum(1 for tid in frozen_ids
+                       if base_auto_map.get(tid, {}).get("is_fallback"))
         D.append({"circuit": "关闭" if c is None else f"近{w}单≥{c}次",
-                  "fallback": r["fallback_rate"], "interv": r["intervention_rate"],
+                  "fallback": r["fallback_rate"],
+                  "fallback_num": len(fb_rows), "auto_den": len(auto_rows),
+                  "interv": r["intervention_rate"],
                   "match": r["avg_cycle_match_sec"], "manual": r["counts"]["manual_tasks"],
-                  "frozen": opened})
+                  "frozen": len(frozen_ids), "moved_fallback": moved_fb,
+                  "moved_rate": (round(moved_fb / len(frozen_ids), 4)
+                                 if frozen_ids else None)})
     a("## D 区域熔断验证（滚动窗口）")
     a("")
     a("熔断语义：同一区域（`task_id % 20`）**最近 10 单**内出现 ≥N 次回退，"
       "则该区域随后 10 单暂停自主执行、直接转人工接管。")
     a("")
-    a("| 熔断规则 | 触发转入人工的单数 | 回退率 | 介入率 | 匹配周期(s) | 人工任务数 |")
-    a("|---|---|---|---|---|---|")
+    a("| 熔断规则 | 触发转入人工的单数 | 回退数/分母 | 回退率 | 介入率 | 匹配周期(s) | 人工任务数 |")
+    a("|---|---|---|---|---|---|---|")
     for x in D:
-        a(f"| {x['circuit']} | {x['frozen']} | {x['fallback']:.2%} | {x['interv']:.2%} "
-          f"| {x['match']} | {x['manual']} |")
+        a(f"| {x['circuit']} | {x['frozen']} | {x['fallback_num']}/{x['auto_den']} "
+          f"| {x['fallback']:.2%} | {x['interv']:.2%} | {x['match']} | {x['manual']} |")
     d0 = D[0]
     act = [x for x in D[1:] if x["frozen"] > 0]
     a("")
@@ -233,14 +253,18 @@ def main() -> None:
           "熔断是「备用安全阀」，默认关闭即可。")
     else:
         d_best = min(act, key=lambda x: x["fallback"])
-        trend = ("回退率 %s %.2f%% → %.2f%%" %
-                 ("回落" if d_best["fallback"] < d0["fallback"] else "未降反升",
-                  d0["fallback"] * 100, d_best["fallback"] * 100))
-        why = ("冻结单退出回退率分母、分子不变，所以比率不降" if d_best["fallback"] >= d0["fallback"]
-               else "冻结单不再执行自主决策")
+        fb_dir = ("上升" if d_best["fallback"] > d0["fallback"]
+                  else ("下降" if d_best["fallback"] < d0["fallback"] else "持平"))
+        moved_txt = (f"{d_best['moved_rate']:.2%}" if d_best["moved_rate"] is not None else "—")
         a(f"**读数（数据驱动）**：熔断确实生效（`{d_best['circuit']}` 触发 "
-          f"{d_best['frozen']} 单转人工）。{trend}（{why}）；"
-          f"介入率 {d0['interv']:.2%} → {d_best['interv']:.2%}、人工任务 {d0['manual']} → {d_best['manual']}，"
+          f"{d_best['frozen']} 单转人工）。回退率 {d0['fallback']:.2%}（{d0['fallback_num']}/{d0['auto_den']}）"
+          f" → {d_best['fallback']:.2%}（{d_best['fallback_num']}/{d_best['auto_den']}，{fb_dir}）："
+          f"冻结 {d_best['frozen']} 单使分母减少 {d0['auto_den'] - d_best['auto_den']}，"
+          f"同时分子减少 {d0['fallback_num'] - d_best['fallback_num']}"
+          f"（被冻结任务中 {d_best['moved_fallback']} 单在基准运行中原为回退，"
+          f"移出段回退率 {moved_txt}）；比率方向取决于移出段与剩余样本的回退率高低，"
+          f"并非「分子不变」。介入率 {d0['interv']:.2%} → {d_best['interv']:.2%}、"
+          f"人工任务 {d0['manual']} → {d_best['manual']}，"
           f"**匹配周期 {d0['match']} → {d_best['match']} 秒**（审计 M2：原稿漏报这项主要代价）。"
           "**结论**：在这套口径下，熔断不是降回退率的工具，而是**止损工具**——"
           "它用数秒的周期代价换取「避免连续误派」，只有回退率逼近上限时才值得启用。"
@@ -351,10 +375,18 @@ def main() -> None:
       f"回退率同期由 {C[0]['fallback']:.2%} {fb_dir}到 {c8['fallback']:.2%}，"
       "但这是窗口任务退出分母造成的构成变化，不是兜底降低了失败率本身。"
       "论文须如实呈现该边界，不得只报 0% 天气情景。")
-    a(f"5. **熔断不是降回退率的工具**：≥3 次档触发 {d_best['frozen']} 单转人工后，"
-      f"回退率由 {d0['fallback']:.2%} 变为 {d_best['fallback']:.2%}（冻结单退出分母、分子不变），"
-      f"匹配周期却由 {d0['match']} 升到 {d_best['match']} 秒。它只在「避免连续误派」的意义上"
-      "是止损阀，默认关闭。")
+    if act:
+        d_best = min(act, key=lambda x: x["fallback"])
+        a(f"5. **熔断不是降回退率的工具**：`{d_best['circuit']}` 档触发 {d_best['frozen']} 单转人工后，"
+          f"回退率由 {d0['fallback_num']}/{d0['auto_den']}={d0['fallback']:.2%} 变为 "
+          f"{d_best['fallback_num']}/{d_best['auto_den']}={d_best['fallback']:.2%}"
+          f"（分子减少 {d0['fallback_num'] - d_best['fallback_num']}、"
+          f"分母减少 {d0['auto_den'] - d_best['auto_den']}），"
+          f"匹配周期却由 {d0['match']} 升到 {d_best['match']} 秒。它只在「避免连续误派」的意义上"
+          "是止损阀，默认关闭。")
+    else:
+        a(f"5. **熔断未触发**：三档配置均未触发熔断（回退率 {d0['fallback']:.2%}），"
+          "默认关闭即可。")
     a(f"6. **时间参数不影响结论方向**：6 个耗时参数各取区间三档，重塑侧回退率与介入率不变，"
       f"匹配周期最坏 {max(r_match)} 秒，仍远低于现状 {base_cur['avg_cycle_match_sec']} 秒。")
     a("")
