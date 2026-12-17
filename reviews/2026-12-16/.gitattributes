@@ -1,0 +1,4 @@
+# Preserve the reviewed artifacts across platforms.
+* -text
+*.pdf binary
+*.svg binary
