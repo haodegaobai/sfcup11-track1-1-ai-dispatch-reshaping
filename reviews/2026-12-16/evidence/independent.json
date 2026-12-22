@@ -1,0 +1,106 @@
+{
+  "csv": {
+    "current": {
+      "first_match": {
+        "p50": 12.0,
+        "p90": 12.0,
+        "p95": 12.0,
+        "p99": 12.0,
+        "mean": 7.31
+      },
+      "recovered_match": {
+        "p50": 12.0,
+        "p90": 12.0,
+        "p95": 12.0,
+        "p99": 12.0,
+        "mean": 7.31
+      },
+      "anomaly": {
+        "p50": 60.0,
+        "p90": 60.0,
+        "p95": 60.0,
+        "p99": 60.0,
+        "mean": 60.0
+      },
+      "manual": 531,
+      "eligible": 0,
+      "failures": 0,
+      "anomaly_by_type": {
+        "reject": 19,
+        "addr_change": 38,
+        "no_answer": 23
+      }
+    },
+    "reshaped": {
+      "first_match": {
+        "p50": 1.5,
+        "p90": 1.5,
+        "p95": 1.5,
+        "p99": 1.5,
+        "mean": 1.52
+      },
+      "recovered_match": {
+        "p50": 1.5,
+        "p90": 1.5,
+        "p95": 76.5,
+        "p99": 76.5,
+        "mean": 6.695
+      },
+      "anomaly": {
+        "p50": 16.5,
+        "p90": 91.5,
+        "p95": 91.5,
+        "p99": 91.5,
+        "mean": 27.75
+      },
+      "manual": 151,
+      "eligible": 918,
+      "failures": 69,
+      "anomaly_by_type": {
+        "reject": 19,
+        "addr_change": 38,
+        "no_answer": 23
+      }
+    }
+  },
+  "sha256": {
+    "current": "303583fcd40862909b53d2fde5459d71ce302679828b07fad4eeb3ccbdfa577f",
+    "reshaped": "e8c9460df8af9981a7d7146197b9e93d584ee69d27572522a860245641cd4ecb"
+  },
+  "paired_manual": {
+    "both": 112,
+    "only_before": 419,
+    "only_after": 39,
+    "neither": 430
+  },
+  "binomial_exceedance": {
+    "0.9": 0.5073087109436889,
+    "0.91": 0.1529746954691006,
+    "0.93": 0.00041205067576362584,
+    "0.97": 3.5034443177204315e-23
+  },
+  "accuracy_for_at_most_5pct_exceedance": 0.9156592756606825,
+  "max_fallback_for_match_gain": 0.08409586056644879,
+  "paired_mix_100_repeats": {
+    "5%": [
+      0.52446,
+      0.11998
+    ],
+    "8%": [
+      0.53952,
+      0.14751
+    ],
+    "12%": [
+      0.559,
+      0.18369
+    ]
+  },
+  "invalid_single_rows_accepted": {
+    "high_value_autonomous_failure": true,
+    "negative_recovery": true,
+    "unknown_confirmation_value": true,
+    "negative_clock": true,
+    "wrong_flow_owner": true
+  },
+  "no_trip_report": "UnboundLocalError: cannot access local variable 'd_best' where it is not associated with a value"
+}
