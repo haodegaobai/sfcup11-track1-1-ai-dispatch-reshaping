@@ -44,25 +44,28 @@ sfcup11/
 | 回退率 | 不适用 | 7.52%（69/918） | 上限 10% |
 
 关键边界：单种子 0.5 个百分点扫描的首个通过档为 90.0%（回退率 9.59%），但固定同批任务更换 1000 个决策种子后，90% 档 **48.9%** 超限、93% 档 1/1000、97% 档 0；故 90% 只是单种子通过档而非上线门槛，本队取 93% 留约 2.5 个百分点余量。
-论文：`paper/main.tex`（官方模板）→ `paper/main.pdf`（9 页：首页 1 + 正文/附录 7 + 参考文献 1）。
-插图：`paper/figures/fig1_decision_chain.pdf`、`fig2_metrics.pdf`，由 `tools/make_figures.py` 生成。
+固定准确率 93% 时，1000 个决策种子中有 47 次累计匹配慢于现状，其中 46 次仍满足 10% 上限。推迟公开 80 单的派后异常标签后，现状和重塑的累计匹配分别为 6.930、7.220 秒；在此对照下，重塑每单多用 0.290 秒。
 
-## 环境
+[本轮工程审计](docs/主线复审.md) ｜ [当前论文 PDF](paper/main.pdf) ｜ [论文源文件](paper/main.tex)。当前论文共 9 页，首页和参考文献各 1 页，正文及附录 7 页。reviews/2026-12-16 中的报告与论文为此前的归档版本。
 
-- Python 3.13（pandas / numpy / openpyxl / pymupdf / matplotlib 3.10.8）
-- XeLaTeX（MiKTeX 25.12），仿宋 + Times New Roman 可用
+## 复现
 
-## 命令
+从仓库根目录运行。实测环境为 Windows、Python 3.14、pandas 3.0.2、matplotlib 3.10.8。主实验只需 pandas；完整验证另需 matplotlib、PyMuPDF 及 XeLaTeX 或 Tectonic，使用仿宋、Times New Roman。Tectonic 首次编译需要下载宏包。
 
 ```bash
-python sim/params.py            # 参数自检（26 条 / 14 条假设）
-python tools/gen_param_table.py # 生成参数决策表
-python tools/run_all.py         # 现状 vs 重塑双跑 → 日志 + §五指标表
-python tools/sensitivity.py     # 敏感性 A–F 组 + 多种子复核 → docs/敏感性分析.md
-python tools/make_figures.py    # 生成论文图 1/图 2（PDF 可逐字节复现）
-python tools/gen_log_examples.py # 从真实 CSV 抽取日志规范示例 + 文档示例代码端到端比对
-python tools/build_paper.py     # 编译论文两遍 + 数字比对 + 页数/缺字自检
+python -m pip install -r requirements.txt
+python tools/run_all.py          # 双跑，生成两份原始 CSV 和 output/metrics.json
+python tools/sensitivity.py      # A–F、决策种子 0–999、天气和熔断日志
+python tools/audit_controls.py   # 延迟公开标签、同天气对照、最终处置与压力测试
+python tools/gen_param_table.py   # 26 项参数及来源
+python tools/gen_log_examples.py # 原始日志示例及独立复算
+python tools/make_figures.py     # 两张论文插图
+python tools/build_paper.py      # 核对表格并编译 paper/main.pdf
+python tools/test_audit.py       # 回归验证；先运行主实验
+python reviews/2026-12-16/dispatch_demo.py --decision reject --takeover R3
 ```
+
+模拟数据由参数和固定种子生成，无需外部订单。运行日志位于 logs/，指标与复审对照 JSON 位于 output/。改址演示输出含候选骑手、责任主体和负载，传入 --out 可保存为 JSON。
 
 ## 合规
 

@@ -49,24 +49,32 @@ def simulate(tasks: list[Task], seed: int = PP.SEED,
              circuit_window: int = 10,
              circuit_cooldown: int = 10) -> list[dict]:
     """weather_window: 全局天气事件影响的连续任务比例（0 表示关闭）。
-    circuit: 滚动窗口熔断阈值。语义：同一区域**最近 circuit_window 单**内
-             出现 >= circuit 次回退，则该区域随后 circuit_cooldown 单暂停自主执行。
+    circuit: 滚动窗口熔断阈值。语义：同一区域最近 circuit_window 次合资格常规自主决策内
+             出现 >= circuit 次回退，则该区域随后 circuit_cooldown 个合资格常规单暂停自主执行（触发时清空窗口，期末截断）。
              None 表示关闭。
     注：不能用"连续 N 单"作判据——同一区域的任务在全局序列里间隔 REGION 单，
         严格要求"连续"在 7% 回退率下几乎不可能触发（概率 ~0.03%^N），
         会导致熔断形同虚设（2026-12-14 实测：三档配置结果完全相同）。
     """
+    if not 0 <= weather_window <= 1:
+        raise ValueError("weather_window 必须位于 [0, 1]")
+    if any(type(v) is not int or v < 1 for v in (circuit_window, circuit_cooldown)):
+        raise ValueError("熔断窗口与冷却长度必须为正整数")
+    if circuit is not None and (type(circuit) is not int or not 1 <= circuit <= circuit_window):
+        raise ValueError("熔断阈值必须位于窗口内")
     rnd_acc = random.Random(seed + 3)      # 准确率抽签（独立流）
     rnd_accept = random.Random(seed + 4)   # 采纳率抽签（独立流）
     rnd_weather = random.Random(seed + 99)  # 天气窗口位置（独立流）
-    ov = overrides or {}
-    get = lambda k: ov.get(k, PP.get(k))          # noqa: E731
-    ai_match = get("ai_match_sec")
-    ai_anom = get("ai_anomaly_sec")
-    confirm = get("ai_confirm_sec")
-    takeover = get("ai_takeover_sec")
-    accuracy = get("ai_accuracy")
-    accept = get("ai_accept_rate")
+    config = PP.simulation_params((
+        "ai_match_sec", "ai_anomaly_sec", "ai_confirm_sec",
+        "ai_takeover_sec", "ai_accuracy", "ai_accept_rate",
+    ), overrides)
+    ai_match = config["ai_match_sec"]
+    ai_anom = config["ai_anomaly_sec"]
+    confirm = config["ai_confirm_sec"]
+    takeover = config["ai_takeover_sec"]
+    accuracy = config["ai_accuracy"]
+    accept = config["ai_accept_rate"]
 
     # 虚拟区域：用于"区域性熔断"，task_id % REGION 视为同一网格
     REGION = 20
@@ -75,9 +83,9 @@ def simulate(tasks: list[Task], seed: int = PP.SEED,
 
     # 天气全局事件的连续窗口（B3）：整段降级为人工接管
     weather_ids: set[int] = set()
-    if weather_window > 0:
+    if tasks and weather_window > 0:
         k = max(1, int(len(tasks) * weather_window))
-        start = rnd_weather.randrange(0, max(1, len(tasks) - k))
+        start = rnd_weather.randrange(len(tasks) - k + 1)
         weather_ids = {tasks[i].task_id for i in range(start, start + k)}
 
     rows: list[dict] = []

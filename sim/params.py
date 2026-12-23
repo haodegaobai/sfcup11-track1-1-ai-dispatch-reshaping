@@ -27,6 +27,8 @@ status      : confirmed（与数据包一致）/ pending（待校准）
 
 from __future__ import annotations
 
+import math
+
 # ---------------------------------------------------------------- 全局运行设定
 SEED = 20261127          # 团队设定：以大赛启动日为种子，保证可复现
 N_TASKS = 1000           # 样本量：§六示例口径，满足坑#4（小样本失真）
@@ -270,6 +272,24 @@ def get(pid: str):
     if pid not in P:
         raise KeyError(f"参数未登记: {pid}（请先写入 params.py）")
     return P[pid]
+
+
+def simulation_params(keys, overrides=None):
+    """解析模拟覆盖项。允许压力测试取值，禁止未知键、非有限数和无效概率。"""
+    overrides = {} if overrides is None else overrides
+    unknown = overrides.keys() - set(keys)
+    if unknown:
+        raise ValueError(f"当前流程无此参数: {sorted(unknown)}")
+    result = {key: overrides.get(key, get(key)) for key in keys}
+    for key, value in result.items():
+        if type(value) not in (float, int) or not math.isfinite(value):
+            raise ValueError(f"{key} 应为有限数")
+        if key.endswith("_sec"):
+            if value <= 0:
+                raise ValueError(f"{key} 耗时应大于零")
+        elif not 0 <= value <= 1:
+            raise ValueError(f"{key} 概率应位于 [0, 1]")
+    return result
 
 
 def validate() -> list[str]:

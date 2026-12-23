@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import json
+import statistics
 import sys
 from pathlib import Path
 
@@ -28,6 +29,7 @@ import params as PP          # noqa: E402
 import baseline              # noqa: E402
 import agent_flow            # noqa: E402
 import metrics as M          # noqa: E402
+from run_all import write_csv, display, ratio
 import tasks as T            # noqa: E402
 
 TASKS = T.generate()
@@ -47,11 +49,13 @@ def run_current(**kw) -> dict:
 
 def critical_accuracy(lo: float = 0.80, hi: float = 0.99, step: float = 0.005) -> float | None:
     """单种子扫描：找到使（未舍入的）回退率 <= CAP 的最低准确率（步长 0.5 个百分点）。"""
+    if step < 0.0001 or hi < lo:
+        raise ValueError("扫描边界或精度错误")
     x = lo
     while x <= hi + 1e-9:
         r = run_reshaped(overrides={"ai_accuracy": round(x, 4)})
         c = r["counts"]
-        if c["fallback_tasks"] <= CAP * c["autonomous_tasks"]:
+        if c["autonomous_tasks"] and c["fallback_tasks"] <= CAP * c["autonomous_tasks"]:
             return round(x, 3)
         x = round(x + step, 4)
     return None
@@ -59,40 +63,62 @@ def critical_accuracy(lo: float = 0.80, hi: float = 0.99, step: float = 0.005) -
 
 def multiseed_exceed(acc: float, seeds: int = 1000) -> dict:
     """固定同一批任务，只更换决策种子 0..seeds-1，统计回退率超过上限的次数（审计 02/05）。"""
-    exc = 0
-    fb_list: list[int] = []
-    for s in range(seeds):
-        rows = agent_flow.simulate(TASKS, seed=s, overrides={"ai_accuracy": acc})
-        auto = [r for r in rows if r["stage"] == "match"
-                and ((r["owner"] == "agent" and r["type"] == "normal")
-                     or r["owner"] == "fallback_takeover")]
-        fb = sum(1 for r in auto if r["is_fallback"])
-        fb_list.append(fb)
-        if fb > CAP * len(auto):
-            exc += 1
-    fb_sorted = sorted(fb_list)
-    return {"accuracy": acc, "seeds": seeds, "exceed": exc,
-            "exceed_rate": round(exc / seeds, 4),
-            "fallback_min": fb_sorted[0], "fallback_median": fb_sorted[seeds // 2],
-            "fallback_max": fb_sorted[-1]}
+    if seeds <= 0:
+        raise ValueError("至少需要一个决策种子")
+    baseline_sec = run_current()["avg_cycle_match_sec"]
+    caps = sorted(set(BANDS["metric_fallback_cap"]) | {CAP})
+    exceed = {cap: 0 for cap in caps}
+    slower = slower_passing = 0
+    counts = []
+    for seed in range(seeds):
+        rows = agent_flow.simulate(TASKS, seed=seed, overrides={"ai_accuracy": acc})
+        matches = [r for r in rows if r["stage"] == "match"]
+        eligible = [r for r in matches if M.eligible_match(r)]
+        if not eligible:
+            continue
+        fb = sum(r["is_fallback"] for r in eligible)
+        counts.append(fb)
+        handled = sum(r["t_done"] - r["t_trigger"] + r["fallback_handling_sec"] for r in matches)
+        late = handled > baseline_sec * len(matches) + 1e-8
+        slower += late
+        slower_passing += late and fb <= CAP * len(eligible)
+        for cap in caps:
+            exceed[cap] += fb > cap * len(eligible)
+    return {"accuracy": acc, "seeds": seeds, "valid": len(counts),
+            "exceed": exceed[CAP] if counts else None,
+            "exceed_rate": exceed[CAP] / len(counts) if counts else None,
+            "by_cap": {cap: n if counts else None for cap, n in exceed.items()},
+            "slower": slower if counts else None, "slower_passing": slower_passing if counts else None,
+            "fallback_min": min(counts, default=None), "fallback_max": max(counts, default=None),
+            "fallback_median": statistics.median(counts) if counts else None}
 
 
 def main() -> None:
-    for d in ("output", "docs"):
+    for d in ("output", "docs", "logs"):
         (ROOT / d).mkdir(exist_ok=True)
     base_cur = run_current()
     base_new = run_reshaped()
     base_imp = M.improvement(base_cur, base_new)
 
+    if base_new["fallback_rate"] is None or base_new["avg_cycle_anomaly_sec"] is None:
+        # 各组比较要求两种子集均存在。保存可计算的基准结果并明确标注缺失条件。
+        reason = "缺少自主或异常任务，本批不适用于完整 A–F 对比。"
+        (ROOT / "docs" / "敏感性分析.md").write_text(reason, encoding="utf-8")
+        (ROOT / "output" / "sensitivity.json").write_text(json.dumps({
+            "baseline": {"current": base_cur, "reshaped": base_new, "improvement": base_imp},
+            "status": reason}, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(reason)
+        return
+
     L: list[str] = []
     a = L.append
     a("# 敏感性分析（阶段三）")
     a("")
-    a(f"> 种子 `{PP.SEED}`，样本 `{N}` 单，固定同一批任务；每次只改一个维度。")
+    a(f"> 种子 `{PP.SEED}`，样本 `{N}` 单，固定同一批任务；按组改变指定参数。")
     a("> 目的：①回应「区间中值是否稳健」；②回应「现状基线是否被高估」；")
     a("> ③单种子临界准确率扫描 + 多种子超限复核。")
     a(">")
-    a("> **本文件所有结论句由脚本插值生成，无手写数字**；若参数改动，重跑即同步。")
+    a("> **本文件所有结论句由脚本插值生成，无手写数字**；按实际试验档位解读。")
     a("")
     a("## 基准（中值取值）")
     a("")
@@ -124,9 +150,9 @@ def main() -> None:
                       "interv": r["intervention_rate"], "fallback": r["fallback_rate"],
                       "fb_num": c["fallback_tasks"], "den": c["autonomous_tasks"],
                       "fb_exact": c["fallback_tasks"] / c["autonomous_tasks"], "over": over})
-    a("## A 重塑侧：准确率 × 采纳率（9 组）")
+    a(f"## A 重塑侧：准确率 × 采纳率（{len(A)} 组）")
     a("")
-    a("| 准确率 | 采纳率 | 匹配周期(s) | 异常周期(s) | 介入率 | 回退率 | 回退率≤10% |")
+    a("| 准确率 | 采纳率 | 匹配周期(s) | 异常周期(s) | 介入率 | 回退率 | 回退率达标 |")
     a("|---|---|---|---|---|---|---|")
     for x in A:
         ok = "❌ 超上限" if x["over"] else "✅"
@@ -139,7 +165,7 @@ def main() -> None:
                 if over else "全部落在上限内。")
     a("")
     a(f"**读数（数据驱动）**：回退率取值区间 **{best['fallback']:.2%} – {worst['fallback']:.2%}**；"
-      f"低于上限的组 {len(A) - len(over)}/{len(A)}。{over_txt}"
+      f"低于上限或等于上限的组 {len(A) - len(over)}/{len(A)}。{over_txt}"
       f"首次匹配周期 {min(x['match'] for x in A)}–{max(x['match'] for x in A)} 秒"
       f"（降幅 {min((base_cur['avg_cycle_match_sec'] - x['match']) / base_cur['avg_cycle_match_sec'] * 100 for x in A):.1f}%–"
       f"{max((base_cur['avg_cycle_match_sec'] - x['match']) / base_cur['avg_cycle_match_sec'] * 100 for x in A):.1f}%）——"
@@ -152,14 +178,14 @@ def main() -> None:
     ratios = BANDS["cur_engine_ratio"]
     B = []
     for man in mans:
-        for ratio in ratios:
-            r = run_current(overrides={"cur_match_manual_sec": man, "cur_engine_ratio": ratio})
+        for engine_ratio in ratios:
+            r = run_current(overrides={"cur_match_manual_sec": man, "cur_engine_ratio": engine_ratio})
             imp = M.improvement(r, base_new)
-            B.append({"manual": man, "ratio": ratio, "match": r["avg_cycle_match_sec"],
+            B.append({"manual": man, "ratio": engine_ratio, "match": r["avg_cycle_match_sec"],
                       "interv": r["intervention_rate"],
                       "drop_match": imp["cycle_match_drop_pct"],
                       "drop_interv": imp["intervention_drop_pct"]})
-    a("## B 现状侧：人工匹配耗时 × 引擎比例（9 组）")
+    a(f"## B 现状侧：人工匹配耗时 × 引擎比例（{len(B)} 组）")
     a("")
     a("| 人工匹配(s) | 引擎比例 | 现状匹配周期(s) | 现状介入率 | 匹配周期降幅 | 介入率降幅 |")
     a("|---|---|---|---|---|---|")
@@ -172,8 +198,8 @@ def main() -> None:
     a("")
     a(f"**读数（数据驱动）**：匹配周期降幅 **{b_min['drop_match']}% – {b_max['drop_match']}%**；"
       f"最不利的一组是「人工匹配 {b_min['manual']} 秒 + 引擎 {b_min['ratio']:.0%}」，降幅仍有 {b_min['drop_match']}%。"
-      f"介入率降幅最低 {i_min['drop_interv']}%（同组）。"
-      f"即：把现状假设调到**对现状最有利**的一端，降幅仍不低于 {b_min['drop_match']}%。")
+      f"介入率降幅最低 {i_min['drop_interv']}%。"
+      f"固定引擎耗时，仅比较本组档位，降幅仍不低于 {b_min['drop_match']}%。")
     a("")
 
     # ---------------- C 天气情景 ----------------
@@ -199,6 +225,7 @@ def main() -> None:
     # 这里用基准运行的同一批任务复算两段回退率，方向解释由数据决定，不写死。
     base_rows = agent_flow.simulate(TASKS)
     win_rows = agent_flow.simulate(TASKS, weather_window=c8["window"])
+    write_csv(win_rows, ROOT / "logs" / "weather.csv")
     win_ids = {r["task_id"] for r in win_rows if "weather_global_event" in (r.get("note") or "")}
 
     def fb_counts(rows: list[dict]) -> tuple[int, int]:
@@ -210,17 +237,17 @@ def main() -> None:
 
     in_auto, in_fb = fb_counts([r for r in base_rows if r["task_id"] in win_ids])
     out_auto, out_fb = fb_counts([r for r in base_rows if r["task_id"] not in win_ids])
-    in_rate = in_fb / in_auto if in_auto else 0.0
-    out_rate = out_fb / out_auto if out_auto else 0.0
-    comp_word = "低于" if in_rate < out_rate else ("高于" if in_rate > out_rate else "等于")
+    in_rate = ratio(in_fb, in_auto)
+    out_rate = ratio(out_fb, out_auto)
+    comp_word = "对照"
 
     a("")
     a(f"**读数（数据驱动）**：回退率由 {C[0]['fallback']:.2%} 变为 {c8['fallback']:.2%}"
       f"（{fb_dir} {abs(fb_delta):.2f} 个百分点）。"
       "方向不是机制改善，而是**分母的构成变化**：天气窗口内的任务整段转人工，"
       "其匹配行 owner 为 human_takeover，既不进回退率分子、也不进分母。"
-      f"被移出的 {in_auto} 个自主任务在基准运行中回退率 {in_rate:.2%}，"
-      f"{comp_word}剩余 {out_auto} 个任务在基准中的 {out_rate:.2%}，"
+      f"被移出的 {in_auto} 个自主任务在基准运行中回退率 {display(in_rate, '.2%')}，"
+      f"{comp_word}剩余 {out_auto} 个任务在基准中的 {display(out_rate, '.2%')}，"
       f"故剩余样本的比率{fb_move}。窗口位置由独立随机流固定，换位置时方向可能不同，"
       "不宜把本档方向当作普遍规律。"
       f"匹配周期由 {C[0]['match']} 升到 **{c8['match']} 秒**，"
@@ -233,7 +260,7 @@ def main() -> None:
           "这说明 B3 是**止损机制而非提效机制**——"
           f"它的作用是让该时段的 {n_win} 单不进入逐单回退流程（整段转人工接管），"
           "而非降低整体回退率："
-          f"本档回退率由 {C[0]['fallback']:.2%} 升至 {c8['fallback']:.2%}，"
+          f"本档回退率由 {C[0]['fallback']:.2%} {fb_dir}至 {c8['fallback']:.2%}，"
           "是分母构成变化所致。这一条不能藏在附录里。")
     else:
         a(f"> 天气情景下匹配周期升至 {c8['match']} 秒，仍低于现状 {base_cur['avg_cycle_match_sec']} 秒。")
@@ -250,6 +277,8 @@ def main() -> None:
     D = []
     for c, w in [(None, 10), (3, 10), (2, 10)]:
         rows = agent_flow.simulate(TASKS, circuit=c, circuit_window=w)
+        if c is not None:
+            write_csv(rows, ROOT / "logs" / f"circuit_{c}.csv")
         r = M.compute(rows, N)
         auto_rows = [
             row for row in rows if row["stage"] == "match"
@@ -271,8 +300,8 @@ def main() -> None:
                                  if frozen_ids else None)})
     a("## D 区域熔断验证（滚动窗口）")
     a("")
-    a("熔断语义：同一区域（`task_id % 20`）**最近 10 单**内出现 ≥N 次回退，"
-      "则该区域随后 10 单暂停自主执行、直接转人工接管。")
+    a("熔断语义：同一区域（`task_id % 20`）最近 10 个合资格常规自主匹配内出现 ≥N 次回退，"
+      "触发后清空历史，随后 10 个合资格常规单转人工；异常、高价值、天气不消耗冷却次数，样本末尾截断。")
     a("")
     a("| 熔断规则 | 触发转入人工的单数 | 回退数/分母 | 回退率 | 介入率 | 匹配周期(s) | 人工任务数 |")
     a("|---|---|---|---|---|---|---|")
@@ -287,12 +316,12 @@ def main() -> None:
           "熔断是「备用安全阀」，默认关闭即可。")
     else:
         d_best = min(act, key=lambda x: x["fallback"])
-        fb_dir = ("上升" if d_best["fallback"] > d0["fallback"]
+        circuit_direction = ("上升" if d_best["fallback"] > d0["fallback"]
                   else ("下降" if d_best["fallback"] < d0["fallback"] else "持平"))
         moved_txt = (f"{d_best['moved_rate']:.2%}" if d_best["moved_rate"] is not None else "—")
         a(f"**读数（数据驱动）**：熔断确实生效（`{d_best['circuit']}` 触发 "
           f"{d_best['frozen']} 单转人工）。回退率 {d0['fallback']:.2%}（{d0['fallback_num']}/{d0['auto_den']}）"
-          f" → {d_best['fallback']:.2%}（{d_best['fallback_num']}/{d_best['auto_den']}，{fb_dir}）："
+          f" → {d_best['fallback']:.2%}（{d_best['fallback_num']}/{d_best['auto_den']}，{circuit_direction}）："
           f"冻结 {d_best['frozen']} 单使分母减少 {d0['auto_den'] - d_best['auto_den']}，"
           f"同时分子减少 {d0['fallback_num'] - d_best['fallback_num']}"
           f"（被冻结任务中 {d_best['moved_fallback']} 单在基准运行中原为回退，"
@@ -301,7 +330,7 @@ def main() -> None:
           f"人工任务 {d0['manual']} → {d_best['manual']}，"
           f"**匹配周期 {d0['match']} → {d_best['match']} 秒**（审计 M2：原稿漏报这项主要代价）。"
           "**结论**：在这套口径下，熔断不是降回退率的工具，而是**止损工具**——"
-          "它用数秒的周期代价换取「避免连续误派」，只有回退率逼近上限时才值得启用。"
+          "它减少了自主尝试，真实误派损失未建模，只有回退率逼近上限时才值得启用。"
           "默认关闭：未触发无收益，误触发会放大人工量与周期。")
     a("")
 
@@ -322,7 +351,7 @@ def main() -> None:
             F.append({"param": pid, "flow": flow, "value": v,
                       "match": r["avg_cycle_match_sec"], "anom": r["avg_cycle_anomaly_sec"],
                       "interv": r["intervention_rate"], "fallback": r["fallback_rate"]})
-    a("## F 时间参数单因素（6 参数 × 3 档）")
+    a(f"## F 时间参数单因素（{len(f_cases)} 参数，共 {len(F)} 项）")
     a("")
     a("只改一个环节的耗时，检验结论是否依赖某个时间取值。")
     a("")
@@ -340,7 +369,7 @@ def main() -> None:
     a(f"**读数（数据驱动）**：时间参数只改变时长、不改变抽签，因此重塑侧回退率恒为 "
       f"{'、'.join(f'{v:.2%}' for v in sorted(r_fb))}、介入率恒为 "
       f"{'、'.join(f'{v:.2%}' for v in sorted(r_iv))}；匹配周期 {min(r_match)}–{max(r_match)} 秒，"
-      f"异常周期 {min(r_anom)}–{max(r_anom)} 秒。即使取各参数区间最不利端，"
+      f"异常周期 {min(r_anom)}–{max(r_anom)} 秒。在这些单因素试验中，"
       f"匹配周期仍远低于现状 {base_cur['avg_cycle_match_sec']} 秒，结论方向不变。")
     a("")
 
@@ -365,9 +394,8 @@ def main() -> None:
 
     # ---------------- E 临界准确率 + 多种子复核 ----------------
     crit = critical_accuracy()
-    ms = [multiseed_exceed(v) for v in accs]
-    ms90, ms93, ms97 = ms[0], ms[1], ms[2]
-    a90 = next(x for x in A if x["accuracy"] == accs[0])
+    ms = [multiseed_exceed(v) for v in sorted(set(accs) | {0.91})]
+    a90 = next(x for x in A if x["accuracy"] == min(accs))
     a("## E 临界准确率扫描（单种子）与多种子复核")
     a("")
     a("### 单种子扫描（0.5 个百分点步长）")
@@ -378,26 +406,21 @@ def main() -> None:
         a(f"按 0.5 个百分点步长扫描，使回退率 ≤ {CAP:.0%} 的首个通过档为 **{crit:.1%}**。"
           "这只是单条随机序列、该网格下的通过值，不是上线门槛。")
         a("")
-        a(f"- 官方区间下界 **90%** 在该种子下回退率 {a90['fallback']:.2%}"
+        a(f"- 扫描准确率 **{min(accs):.0%}** 在该种子下回退率 {a90['fallback']:.2%}"
           f"（{a90['fb_num']}/{a90['den']}），"
           f"{'已超上限。' if a90['over'] else f'仅低于 {CAP:.0%} 上限 {(CAP - a90['fallback']) * 100:.2f} 个百分点，属压线。'}")
-        a(f"- 本队取值 **93%** 时回退率 {base_new['fallback_rate']:.2%}，"
+        a(f"- 本队取值 **{PP.get('ai_accuracy'):.0%}** 时回退率 {base_new['fallback_rate']:.2%}，"
           f"距上限余量 {(CAP - base_new['fallback_rate']) * 100:.1f} 个百分点。")
     a("")
     a("### 多种子复核（固定同批任务，仅更换决策种子 0–999）")
     a("")
-    a("| 输入准确率 | 超限次数/种子数 | 实验超限比例 | 回退数 min / 中位 / max |")
-    a("|---|---|---|---|")
+    a("| 输入准确率 | 超限/有效种子 | 累计匹配慢于固定现状的次数 | 达标仍慢 | 分上限超限次数 |")
+    a("|---|---|---|---|---|")
     for x in ms:
-        a(f"| {x['accuracy']:.0%} | {x['exceed']}/{x['seeds']} | {x['exceed_rate']:.1%} "
-          f"| {x['fallback_min']} / {x['fallback_median']} / {x['fallback_max']} |")
-    a("")
-    a(f"- 90% 档（单种子首个通过档）在 {ms90['seeds']} 个决策种子中有 {ms90['exceed']} 次超限"
-      f"（{ms90['exceed_rate']:.1%}）；93% 档 {ms93['exceed']}/{ms93['seeds']}"
-      f"（{ms93['exceed_rate']:.1%}）；97% 档 {ms97['exceed']}/{ms97['seeds']}。")
-    a("- 因此 **90% 是单种子首个通过档，不能写成「合规红线」或上线门槛**；"
-      "93% 也只是本队留余量的模拟参数。准确率本身是算法输入，不能用输出证明真实预测水平；"
-      "部署前须先确定可接受的超限概率与独立校验办法，再用独立数据实测准确率。")
+        by_cap = " / ".join(f"{cap:.0%}：{v}" for cap, v in x["by_cap"].items())
+        a(f"| {x['accuracy']:.0%} | {x['exceed']}/{x['valid']} | {x['slower']} "
+          f"| {x['slower_passing']} | {by_cap} |")
+    a(f"累计匹配包含高价值件否决与自主回退。现状固定为 {base_cur['avg_cycle_match_sec']} 秒。")
     a("")
 
     # ---------------- 结论 ----------------
@@ -407,20 +430,18 @@ def main() -> None:
     a_drop_min = (base_cur["intervention_rate"] - a_max_interv) / base_cur["intervention_rate"] * 100
     a_drop_match_min = min((base_cur["avg_cycle_match_sec"] - x["match"]) / base_cur["avg_cycle_match_sec"] * 100 for x in A)
     a_drop_match_max = max((base_cur["avg_cycle_match_sec"] - x["match"]) / base_cur["avg_cycle_match_sec"] * 100 for x in A)
-    a(f"1. **提升幅度对重塑侧参数不敏感**：准确率 90%–97%、采纳率 75%–90% 全网格内，"
+    a(f"1. **提升幅度对重塑侧参数不敏感**：准确率 {min(accs):.0%}–{max(accs):.0%}、采纳率 {min(accepts):.0%}–{max(accepts):.0%} 全网格内，"
       f"首次匹配周期降幅 {a_drop_match_min:.1f}%–{a_drop_match_max:.1f}%，"
       f"介入率降幅最低仍有 {a_drop_min:.1f}%。"
       "波动只来自高价值件确认被否决；真正随参数变化的是**回退率与异常周期**。")
     crit_label = f"{crit:.1%}" if crit is not None else "无（区间内无通过档）"
     a(f"2. **准确率阈值是条件结论，不是上线门槛**：单种子 0.5 个百分点网格下首个通过档为 "
-      f"**{crit_label}**；固定同批任务更换 1000 个决策种子后，90% 档超限 "
-      f"{ms90['exceed']}/{ms90['seeds']}（{ms90['exceed_rate']:.1%}），"
-      f"93% 档 {ms93['exceed']}/{ms93['seeds']}（{ms93['exceed_rate']:.1%}）。"
-      "准确率是算法输入，不能用输出证明真实预测水平；部署前需独立数据校验并先定可接受超限概率。")
-    a(f"3. **现状基线没有被做低**：即使取「人工 {b_min['manual']} 秒 + 引擎 {b_min['ratio']:.0%}」"
+      f"**{crit_label}**。各准确率的超限频数与累计匹配代价见 E 组。")
+    a(f"3. **引擎耗时固定的基线比较**：即使取「人工 {b_min['manual']} 秒 + 引擎 {b_min['ratio']:.0%}」"
       f"这一对现状最有利的组合，匹配周期降幅仍有 {b_min['drop_match']}%。")
-    a(f"4. **兜底机制是止损不是提效**：8% 时段整体降级时，匹配周期回到 {c8['match']} 秒"
-      f"（现状 {base_cur['avg_cycle_match_sec']} 秒），效率优势消失；"
+    weather_result = "首次匹配仍快于现状" if c8["match"] < base_cur["avg_cycle_match_sec"] else "首次匹配未优于现状"
+    a(f"4. **兜底机制是止损不是提效**：{c8['window']:.0%} 时段整体降级时，匹配周期回到 {c8['match']} 秒"
+      f"（现状 {base_cur['avg_cycle_match_sec']} 秒），{weather_result}；"
       f"回退率同期由 {C[0]['fallback']:.2%} {fb_dir}到 {c8['fallback']:.2%}，"
       "但这是窗口任务退出分母造成的构成变化，不是兜底降低了失败率本身。"
       "论文须如实呈现该边界，不得只报 0% 天气情景。")
@@ -431,7 +452,7 @@ def main() -> None:
           f"{d_best['fallback_num']}/{d_best['auto_den']}={d_best['fallback']:.2%}"
           f"（分子减少 {d0['fallback_num'] - d_best['fallback_num']}、"
           f"分母减少 {d0['auto_den'] - d_best['auto_den']}），"
-          f"匹配周期却由 {d0['match']} 升到 {d_best['match']} 秒。它只在「避免连续误派」的意义上"
+          f"匹配周期却由 {d0['match']} 升到 {d_best['match']} 秒。真实误派损失未测，设计上"
           "是止损阀，默认关闭。")
     else:
         a(f"5. **熔断未触发**：三档配置均未触发熔断（回退率 {d0['fallback']:.2%}），"
@@ -450,7 +471,7 @@ def main() -> None:
                    ensure_ascii=False, indent=2), encoding="utf-8")
 
     print(f"A={len(A)} B={len(B)} C={len(C)} D={len(D)} 单种子临界={crit} "
-          f"90%超限={ms90['exceed']}/{ms90['seeds']}")
+          f"复核准确率档数={len(ms)}")
     print(f"回退率 {best['fallback']:.2%}–{worst['fallback']:.2%}｜匹配降幅 {b_min['drop_match']}%–{b_max['drop_match']}%")
     print("已生成 docs/敏感性分析.md、output/sensitivity.json")
 

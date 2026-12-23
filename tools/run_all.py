@@ -55,8 +55,20 @@ def excerpt_table(rows: list[dict], flow: str, limit: int = 6) -> list[str]:
         out.append(
             f"| {line_no} | {r['task_id']} | {r['stage']} | {r['type']} | {r['high_value']} | {r['owner']} "
             f"| {r['dur_sec']} | {r['is_fallback']} | {r['fallback_handling_sec']} "
-            f"| {r['confirm_accepted']} | {r['boundary']} |")
+            f"| {display(r['confirm_accepted'])} | {r['boundary']} |")
     return out
+
+
+def display(value, fmt=""):
+    return "不适用" if value is None else format(value, fmt)
+
+
+def change(drop):
+    return "不适用" if drop is None else f"{-drop:+.1f}%"
+
+
+def ratio(numerator, denominator):
+    return numerator / denominator if denominator else None
 
 
 def main() -> None:
@@ -72,14 +84,12 @@ def main() -> None:
 
     cur_rows = baseline.simulate(tasks)
     new_rows = agent_flow.simulate(tasks)
-    logspec.validate(cur_rows)
-    logspec.validate(new_rows)
+    cur = M.compute(cur_rows, len(tasks), expected_tasks=tasks, expected_flow="current")
+    new = M.compute(new_rows, len(tasks), expected_tasks=tasks, expected_flow="reshaped")
 
     write_csv(cur_rows, ROOT / "logs" / "current.csv")
     write_csv(new_rows, ROOT / "logs" / "reshaped.csv")
 
-    cur = M.compute(cur_rows, len(tasks))
-    new = M.compute(new_rows, len(tasks))
     imp = M.improvement(cur, new)
 
     result = {
@@ -97,32 +107,32 @@ def main() -> None:
     a = L.append
     a("# §五 验证指标表（官方模板·已填）")
     a("")
-    a(f"- 生成时间：由 `tools/run_all.py` 自动生成 ｜ 种子 `{PP.SEED}` ｜ 样本 `{PP.N_TASKS}` 单")
+    a(f"- 生成时间：由 `tools/run_all.py` 自动生成 ｜ 种子 `{PP.SEED}` ｜ 样本 `{len(tasks)}` 单")
     a(f"- 日志：`logs/current.csv`（{len(cur_rows)} 行）、`logs/reshaped.csv`（{len(new_rows)} 行）")
     a(f"- 样本构成：常规 {gen['normal']}｜改址 {gen['addr_change']}｜无人接 {gen['no_answer']}｜"
-      f"拒收 {gen['reject']}｜异常合计 {gen['anomaly']}（{gen['anomaly_rate']:.1%}）｜"
+      f"拒收 {gen['reject']}｜异常合计 {gen['anomaly']}（{display(gen['anomaly_rate'], '.1%')}）｜"
       f"高价值 {gen['high_value']}（其中注入 {gen['high_value_injected']}）")
     a("")
     a("| 指标 | 官方公式 | 现状流程（团队模拟） | 重塑后（原型日志） | 变化 | 数据来源与日志位置 |")
     a("|---|---|---|---|---|---|")
-    a(f"| 平均决策周期（匹配） | Σ(完成−触发)/任务数 | **{cur['avg_cycle_match_sec']} 秒** | "
-      f"**{new['avg_cycle_match_sec']} 秒** | −{imp['cycle_match_drop_pct']}% | "
+    a(f"| 平均首次匹配决策周期 | Σ(完成−触发)/任务数 | **{display(cur['avg_cycle_match_sec'])} 秒** | "
+      f"**{display(new['avg_cycle_match_sec'])} 秒** | {change(imp['cycle_match_drop_pct'])} | "
       f"现状 current.csv 第 {cur['log_positions']['match']}；重塑 reshaped.csv 第 {new['log_positions']['match']} |")
-    a(f"| 平均决策周期（异常） | 同上（异常任务子集） | **{cur['avg_cycle_anomaly_sec']} 秒** | "
-      f"**{new['avg_cycle_anomaly_sec']} 秒** | −{imp['cycle_anomaly_drop_pct']}% | "
+    a(f"| 平均决策周期（异常） | 同上（异常任务子集） | **{display(cur['avg_cycle_anomaly_sec'])} 秒** | "
+      f"**{display(new['avg_cycle_anomaly_sec'])} 秒** | {change(imp['cycle_anomaly_drop_pct'])} | "
       f"现状 第 {cur['log_positions']['anomaly']}；重塑 第 {new['log_positions']['anomaly']} |")
-    a(f"| 人工介入率 | (确认+接管任务数)/总任务数 | **{cur['intervention_rate']:.2%}** | "
-      f"**{new['intervention_rate']:.2%}** | −{imp['intervention_drop_pct']}% | "
+    a(f"| 人工介入率 | (确认+接管任务数)/总任务数 | **{display(cur['intervention_rate'], '.2%')}** | "
+      f"**{display(new['intervention_rate'], '.2%')}** | {change(imp['intervention_drop_pct'])} | "
       f"现状 {cur['counts']['manual_tasks']}/{cur['total_tasks']}；重塑 {new['counts']['manual_tasks']}/{new['total_tasks']} |")
-    a(f"| 累计匹配周期（含回退接管） | (Σ匹配耗时+Σ回退接管)/任务数 | **{cur['match_recovery_sec']} 秒** | "
-      f"**{new['match_recovery_sec']} 秒** | −{imp['match_recovery_drop_pct']}% | "
+    a(f"| 累计匹配周期（含回退接管） | (Σ匹配耗时+Σ回退接管)/任务数 | **{display(cur['match_recovery_sec'])} 秒** | "
+      f"**{display(new['match_recovery_sec'])} 秒** | {change(imp['match_recovery_drop_pct'])} | "
       f"重塑回退接管 {new['fallback_extra_sec']:.0f} 秒计入 |")
     a(f"| 匹配含回退 P95 | 逐任务匹配耗时+回退接管，经验 95% 分位 | "
-      f"{cur['p95_match_recovery_sec']} 秒 | {new['p95_match_recovery_sec']} 秒 | — | "
+      f"{display(cur['p95_match_recovery_sec'])} 秒 | {display(new['p95_match_recovery_sec'])} 秒 | — | "
       f"长尾来自 {PP.get('ai_takeover_sec'):.0f} 秒接管 |")
     a(f"| 异常周期 P95 | 异常环节耗时，经验 95% 分位 | "
-      f"{cur['p95_cycle_anomaly_sec']} 秒 | {new['p95_cycle_anomaly_sec']} 秒 | — | 长尾来自否决接管 |")
-    a(f"| 回退率 | 回退任务数/自主执行任务数 | 不适用 | **{new['fallback_rate']:.2%}** | "
+      f"{display(cur['p95_cycle_anomaly_sec'])} 秒 | {display(new['p95_cycle_anomaly_sec'])} 秒 | — | 长尾来自否决接管 |")
+    a(f"| 回退率 | 回退任务数/自主执行任务数 | 不适用 | **{display(new['fallback_rate'], '.2%')}** | "
       f"上限 {PP.get('metric_fallback_cap'):.0%} | 重塑 第 {new['log_positions']['fallback']}｜"
       f"{new['counts']['fallback_tasks']}/{new['counts']['autonomous_tasks']} |")
     a(f"| 回退率上限 | 团队设定值及理由 | — | {PP.get('metric_fallback_cap'):.0%} | — | "
@@ -138,7 +148,7 @@ def main() -> None:
     a(f"| 全自主任务数（回退率分母） | — | {new['counts']['autonomous_tasks']} |")
     a(f"| 回退任务数 | — | {new['counts']['fallback_tasks']} |")
     a(f"| 人工确认次数 / 采纳次数 | — | {new['counts']['confirm_cases']} / {new['counts']['confirm_accepted']} "
-      f"（采纳率 {new['accept_rate']:.1%}） |")
+      f"（采纳率 {display(new['accept_rate'], '.1%')}） |")
     a(f"| 回退额外耗时合计 | — | {new['fallback_extra_sec']:.0f} 秒 |")
     a("")
     a("## 口径说明（必须随表提交）")
@@ -158,24 +168,24 @@ def main() -> None:
       f"重塑分母 {n_auto} = 常规自主 {agent_norm} + 回退接管 {n_fb}；"
       f"另有 {anom_agent} 条异常单匹配行 owner 虽为 agent，但异常单必经人工确认，不进分母；"
       f"{hv_confirm} 条高价值件为 agent+human_confirm，也不进分母。"
-      f"若把异常单也计入分母，得 {n_fb}/{n_auto + anom_agent}={n_fb / (n_auto + anom_agent):.2%}，"
+      f"若把异常单也计入分母，得 {n_fb}/{n_auto + anom_agent}={display(ratio(n_fb, n_auto + anom_agent), '.2%')}，"
       "仅为替换分母的算术对照，不是纠正值。")
     a(f"5. **回退额外耗时单列**：{new['fallback_extra_sec']:.0f} 秒，不并入首次匹配周期；"
-      f"若并入，累计匹配周期为 {new['match_recovery_sec']} 秒（−{imp['match_recovery_drop_pct']}%）。")
+      f"若并入，累计匹配周期为 {display(new['match_recovery_sec'])} 秒（{change(imp['match_recovery_drop_pct'])}）。")
     a_take = PP.get("ai_takeover_sec")
     a_rows = [r for r in new_rows if r["stage"] == "anomaly"]
     rej_rows = [r for r in a_rows if r.get("confirm_accepted") is False]
     keep_rows = [r for r in a_rows if r.get("confirm_accepted") is not False]
-    sep_anom = (sum(r["dur_sec"] for r in a_rows) - len(rej_rows) * a_take) / len(a_rows)
-    keep_anom = sum(r["dur_sec"] for r in keep_rows) / len(keep_rows)
+    sep_anom = ratio(sum(r["dur_sec"] for r in a_rows) - len(rej_rows) * a_take, len(a_rows))
+    keep_anom = ratio(sum(r["dur_sec"] for r in keep_rows), len(keep_rows))
     a(f"6. **异常周期含否决接管成本**：异常环节确认被否决的 {len(rej_rows)} 单，"
       "其接管耗时计入异常周期，属对重塑侧更保守的报法；若按 B5 同口径把 "
-      f"{a_take:.0f} 秒单列，异常周期为 {sep_anom:.1f} 秒；"
+      f"{a_take:.0f} 秒单列，异常周期为 {display(sep_anom, '.1f')} 秒；"
       f"若整行剔除否决行（分母改为 {len(keep_rows)}），剩余均值 "
-      f"{sum(r['dur_sec'] for r in keep_rows):.0f}/{len(keep_rows)} 亦为 {keep_anom:.1f} 秒。")
+      f"{sum(r['dur_sec'] for r in keep_rows):g}/{len(keep_rows)} 亦为 {display(keep_anom, '.1f')} 秒。")
     a("7. **现状介入率校验**：模拟得 "
-      f"{cur['intervention_rate']:.1%}，与 §六 示例「按 55% 计」同量级（偏差 "
-      f"{(cur['intervention_rate'] - PP.get('cur_intervention_ref')) * 100:+.1f} 个百分点），说明模拟规则未写错。")
+      f"{display(cur['intervention_rate'], '.1%')}，与 §六 示例 {PP.get('cur_intervention_ref'):.0%} 的偏差为 "
+      f"{display(None if cur['intervention_rate'] is None else (cur['intervention_rate'] - PP.get('cur_intervention_ref')) * 100, '+.1f')} 个百分点，仅作数量级对照。")
     a("")
     a("## 日志摘录（每类决策一行）")
     a("")
@@ -192,19 +202,15 @@ def main() -> None:
     print("=" * 62)
     print(f"种子 {PP.SEED} ｜ 样本 {len(tasks)} 单 ｜ 异常 {gen['anomaly']} 单 ｜ 高价值 {gen['high_value']} 单")
     print("-" * 62)
-    print(f"{'指标':<22}{'现状':>12}{'重塑':>12}{'变化':>12}")
-    print(f"{'匹配周期(秒)':<20}{cur['avg_cycle_match_sec']:>12}{new['avg_cycle_match_sec']:>12}"
-          f"{-imp['cycle_match_drop_pct']:>11.1f}%")
-    print(f"{'异常周期(秒)':<20}{cur['avg_cycle_anomaly_sec']:>12}{new['avg_cycle_anomaly_sec']:>12}"
-          f"{-imp['cycle_anomaly_drop_pct']:>11.1f}%")
-    print(f"{'人工介入率':<21}{cur['intervention_rate']:>11.2%}{new['intervention_rate']:>12.2%}"
-          f"{-imp['intervention_drop_pct']:>11.1f}%")
-    print(f"{'回退率':<22}{'不适用':>12}{new['fallback_rate']:>12.2%}"
-          f"{'上限' + format(PP.get('metric_fallback_cap'), '.0%'):>12}")
-    print("-" * 62)
-    print(f"采纳率 {new['accept_rate']:.1%} ｜ 回退额外耗时 {new['fallback_extra_sec']:.0f} 秒 ｜ "
-          f"自主执行 {new['counts']['autonomous_tasks']} 单")
-    print("=" * 62)
+    print("指标 ｜ 现状 ｜ 重塑 ｜ 变化")
+    for title, key, fmt, delta in (
+        ("首次匹配（秒）", "avg_cycle_match_sec", ".3f", "cycle_match_drop_pct"),
+        ("累计匹配（秒）", "match_recovery_sec", ".3f", "match_recovery_drop_pct"),
+        ("异常周期（秒）", "avg_cycle_anomaly_sec", ".3f", "cycle_anomaly_drop_pct"),
+        ("人工介入率", "intervention_rate", ".2%", "intervention_drop_pct"),
+    ):
+        print(title, display(cur[key], fmt), display(new[key], fmt), change(imp[delta]), sep=" ｜ ")
+    print("回退率", display(new["fallback_rate"], ".2%"), "上限", format(PP.get("metric_fallback_cap"), ".0%"))
     print("已生成 docs/五指标表.md、output/metrics.json、logs/*.csv")
 
 

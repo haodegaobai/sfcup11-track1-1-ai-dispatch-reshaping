@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import csv
 import json
 import re
 import sys
@@ -21,14 +22,14 @@ DOC = ROOT / "docs" / "日志字段规范_v2.md"
 START = "<!-- LOGSPEC_EXAMPLES:START -->"
 END = "<!-- LOGSPEC_EXAMPLES:END -->"
 
-# (文件, flow, task_id, stage, 说明)
+# 固定主试验的复核任务；事件描述从日志读取。
 PICKS = [
-    ("current.csv", "current", 4, "match", "现状常规单：人工匹配 12 秒"),
-    ("reshaped.csv", "reshaped", 4, "match", "同任务重塑：智能体 1.5 秒"),
-    ("reshaped.csv", "reshaped", 5, "match", "首次自主 1.5 秒后校验未通过；接管额外 75 秒单列"),
-    ("reshaped.csv", "reshaped", 15, "match", "拒收单匹配行：agent 1.5 秒（B6）"),
-    ("reshaped.csv", "reshaped", 15, "anomaly", "拒收单异常行：生成 6.5+确认 10+否决接管 75=91.5 秒"),
-    ("reshaped.csv", "reshaped", 2, "match", "注入高价值件：首推 1.5+确认 10=11.5 秒，获采纳（B1）"),
+    ("current.csv", "current", 4, "match"),
+    ("reshaped.csv", "reshaped", 4, "match"),
+    ("reshaped.csv", "reshaped", 5, "match"),
+    ("reshaped.csv", "reshaped", 15, "match"),
+    ("reshaped.csv", "reshaped", 15, "anomaly"),
+    ("reshaped.csv", "reshaped", 2, "match"),
 ]
 
 
@@ -41,8 +42,7 @@ def pick_line(name: str, flow: str, tid: int, stage: str) -> tuple[int, str]:
     header = lines[0].split(",")
     i_task, i_flow, i_stage = header.index("task_id"), header.index("flow"), header.index("stage")
     for i, ln in enumerate(lines[1:], start=2):
-        # 真实 CSV 不含带逗号的字段，可安全按逗号切分
-        cols = ln.split(",")
+        cols = next(csv.reader([ln]))
         if cols[i_task] == str(tid) and cols[i_flow] == flow and cols[i_stage] == stage:
             return i, ln
     raise KeyError(f"{name} 中找不到 task_id={tid}, flow={flow}, stage={stage}")
@@ -52,9 +52,14 @@ def build_block() -> str:
     out = ["| 文件 | CSV 行 | task_id | stage | owner | dur_sec | 说明 |",
            "|---|---|---|---|---|---|---|"]
     raw: list[str] = []
-    for name, flow, tid, stage, desc in PICKS:
+    for name, flow, tid, stage in PICKS:
         line_no, ln = pick_line(name, flow, tid, stage)
-        cols = dict(zip(raw_lines(name)[0].split(","), ln.split(",")))
+        cols = dict(zip(raw_lines(name)[0].split(","), next(csv.reader([ln]))))
+        desc = f"{cols['boundary']}，触发 {cols['t_trigger']} → 完成 {cols['t_done']} 秒"
+        if cols["is_fallback"] == "True":
+            desc += f"，另计接管 {cols['fallback_handling_sec']} 秒"
+        if cols["confirm_accepted"]:
+            desc += "，人工采纳" if cols["confirm_accepted"] == "True" else "，否决，接管已计入"
         out.append(f"| {name} | {line_no} | {tid} | {stage} | {cols['owner']} "
                    f"| {cols['dur_sec']} | {desc} |")
         raw.append(ln)
@@ -69,7 +74,7 @@ def build_block() -> str:
 
 
 def recompute(path: Path, flow: str) -> dict:
-    """逐字执行 docs §二 的四段示例公式（不 import metrics.py）。"""
+    """按 docs §二 的定义独立复算（不 import metrics.py）。"""
     df = pd.read_csv(path, encoding="utf-8-sig")
     m = df[(df.flow == flow) & (df.stage == "match")]
     cycle_match = ((m.t_done - m.t_trigger).sum()) / m.task_id.nunique()
@@ -83,7 +88,11 @@ def recompute(path: Path, flow: str) -> dict:
                  | (df.owner == "fallback_takeover"))]
     fallback = (auto[auto.is_fallback].task_id.nunique() / auto.task_id.nunique()
                 if len(auto) else None)
-    return {"avg_cycle_match_sec": round(cycle_match, 3),
+    recovery = m.t_done - m.t_trigger + m.fallback_handling_sec
+    return {"match_recovery_sec": round(recovery.mean(), 3),
+            "p95_match_recovery_sec": round(recovery.quantile(0.95), 3),
+            "p95_cycle_anomaly_sec": round((a.t_done - a.t_trigger).quantile(0.95), 3) if len(a) else None,
+            "avg_cycle_match_sec": round(cycle_match, 3),
             "avg_cycle_anomaly_sec": None if cycle_anomaly is None else round(cycle_anomaly, 3),
             "intervention_rate": round(intervention, 4),
             "fallback_rate": None if fallback is None else round(fallback, 4)}
@@ -97,13 +106,11 @@ def main() -> int:
     block = build_block()
     pattern = re.compile(re.escape(START) + r".*?" + re.escape(END), re.S)
     doc = pattern.sub(lambda _: START + "\n" + block + "\n" + END, doc, count=1)
-    DOC.write_text(doc, encoding="utf-8")
-    print(f"已更新示例块: {DOC}")
 
     metrics_path = ROOT / "output" / "metrics.json"
     if not metrics_path.exists():
-        print("output/metrics.json 不存在，跳过端到端比对（先运行 tools/run_all.py）")
-        return 0
+        print("output/metrics.json 不存在，无法执行比对（先运行 tools/run_all.py）")
+        return 1
     metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
     ok = True
     for flow, name in (("current", "current.csv"), ("reshaped", "reshaped.csv")):
@@ -113,7 +120,10 @@ def main() -> int:
             if ref.get(k) != v:
                 ok = False
                 print(f"不一致 {flow}.{k}: 文档公式={v} metrics.json={ref.get(k)}")
-    print("端到端比对:", "通过（文档示例代码复算 = metrics.json）" if ok else "失败")
+    if ok:
+        DOC.write_text(doc, encoding="utf-8")
+        print(f"已更新示例块: {DOC}")
+    print("端到端比对:", "通过（CSV 时间戳、计数、累计周期与分位数 = metrics.json）" if ok else "失败")
     return 0 if ok else 1
 
 
