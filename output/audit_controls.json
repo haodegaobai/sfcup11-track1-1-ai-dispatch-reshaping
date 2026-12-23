@@ -1,0 +1,35 @@
+{
+  "current": {
+    "n": 1000,
+    "cumulative_sec": 6.93,
+    "new_engine": 38,
+    "new_fallback": 0
+  },
+  "reshaped": {
+    "n": 1000,
+    "cumulative_sec": 7.22,
+    "new_engine": 0,
+    "new_fallback": 7
+  },
+  "joint_anomaly_sec": {
+    "current": 30.0,
+    "reshaped": 50.5
+  },
+  "delayed_tasks": 80,
+  "manual_added": {
+    "fallback_takeover": 39
+  },
+  "type_means_sec": {
+    "addr_change": 26.36842105263158,
+    "no_answer": 29.543478260869566,
+    "reject": 28.342105263157894
+  },
+  "takeover_120_cumulative_sec": 9.8,
+  "joint_fast_baseline_sec": 3.989,
+  "same_weather_cumulative_sec": {
+    "forced_sec": 75,
+    "affected_tasks": 80,
+    "current": 12.77,
+    "reshaped": 12.34
+  }
+}

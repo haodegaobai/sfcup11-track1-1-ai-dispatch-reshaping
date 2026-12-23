@@ -189,7 +189,7 @@ def figure2() -> None:
     w = 0.34
 
     # ---- (a) 周期（秒）
-    labels = ["匹配周期\n(秒/单)", "异常周期\n(秒/件)"]
+    labels = ["首次匹配\n(秒/单)", "异常周期\n(秒/件)"]
     cur_vals = [CUR["avg_cycle_match_sec"], CUR["avg_cycle_anomaly_sec"]]
     new_vals = [NEW["avg_cycle_match_sec"], NEW["avg_cycle_anomaly_sec"]]
     xs = [0, 1]
@@ -223,7 +223,7 @@ def figure2() -> None:
     # 原因：柱高 7.52% 与 10% 上限虚线仅差 2.48 个百分点，而 7pt 文字在该坐标下
     # 约占 4 个百分点高；若按柱顶放置（y=7.52, va=center），文字上沿会跨到 9.5%
     # 与虚线相撞。降到柱中部（y=3.76）后文字占据约 1.8%–5.8%，与虚线留出余量。
-    ax2.text(xs2[1] + w / 2 + 0.04, NEW["fallback_rate"] * 100 / 2,
+    ax2.text(xs2[1] + w + 0.06, NEW["fallback_rate"] * 100 / 2,
              f"{NEW['fallback_rate'] * 100:.2f}%", ha="left", va="center", fontsize=7.0)
     ax2.text(xs2[1] - w / 2, 1.2, "不适用", ha="center", va="bottom",
              fontsize=6.8, color="0.30")
@@ -236,7 +236,7 @@ def figure2() -> None:
     ax2.set_xticklabels(["人工介入率", "回退率"], fontsize=7.2)
     ax2.set_ylabel("占比（%）", fontsize=7.4)
     ax2.set_ylim(0, 64)
-    ax2.set_xlim(-0.62, 1.66)
+    ax2.set_xlim(-0.62, 1.95)
     ax2.set_title("（b）人工介入与回退", fontsize=8.2, pad=4)
     ax2.tick_params(axis="y", labelsize=6.8)
 
@@ -250,9 +250,38 @@ def figure2() -> None:
     plt.close(fig)
 
 
+def timeline():
+    """每列按时间向下读，例外分支在所在阶段列出。"""
+    fig, ax = plt.subplots(figsize=(6.25, 3.53))
+    fig.subplots_adjust(0, 0, 1, 1)
+    ax.set(xlim=(0, 100), ylim=(0, 60))
+    ax.axis("off")
+    lanes = [
+        ("现状流程", ["触发订单，读取类别与价值标签",
+            "常规单按引擎比例分流\n高价值或异常标签直接转人工",
+            f"引擎 {T_MATCH_ENGINE} 秒或人工 {T_MATCH_MANUAL} 秒\n记录匹配完成，常规单结束",
+            "若发生改址、拒收或无人接\n由调度员制定处置方案",
+            f"人工重调度 {T_ADDR_MANUAL} 秒，记录完成"]),
+        ("重塑流程", ["同一任务触发，天气窗口优先转人工",
+            "高价值先确认，异常标签走 B6\n其余常规单检查是否处于冷却期",
+            f"常规自主 {AI_MATCH} 秒，失败另加 {AI_TAKEOVER} 秒\n记录首次完成与接管成本",
+            "若发生派后异常，生成候选方案\n调度员确认或否决",
+            "采纳即完成，否决则接管后完成"])]
+    for x, (title, texts) in zip((1, 52), lanes):
+        ax.text(x+23.5, 57, title, ha="center", va="center", fontsize=10)
+        for i, text in enumerate(texts):
+            y = 45 - i*11
+            box(ax, x, y, 47, 8.3, text, fill="#E8EFF2" if i in (1, 3) else "white", fs=8.3)
+            if i:
+                arrow(ax, x+23.5, y+11, x+23.5, y+8.3)
+    fig.savefig(FIG_DIR / "timeline.pdf", metadata={"CreationDate": None, "ModDate": None})
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     figure1()
     figure2()
+    timeline()
     print(f"已生成: {FIG_DIR / 'fig1_decision_chain.pdf'}")
     print(f"已生成: {FIG_DIR / 'fig2_metrics.pdf'}")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from logspec import COLUMNS, MANUAL_OWNERS
+from logspec import COLUMNS, MANUAL_OWNERS, validate
 
 
 def to_frame(rows: list[dict]) -> pd.DataFrame:
@@ -13,24 +13,31 @@ def to_frame(rows: list[dict]) -> pd.DataFrame:
     return df
 
 
-def compute(rows: list[dict], total_tasks: int) -> dict:
+def eligible_match(r):
+    return r["stage"] == "match" and (r["owner"] == "fallback_takeover"
+                                     or (r["owner"] == "agent" and r["type"] == "normal"))
+
+
+def compute(rows: list[dict], total_tasks: int, *, expected_tasks=None, expected_flow=None, scenario=None) -> dict:
+    validate(rows, total_tasks=total_tasks, expected_tasks=expected_tasks, expected_flow=expected_flow, scenario=scenario)
     df = to_frame(rows)
+    df["elapsed"] = df.t_done - df.t_trigger
     m = df[df.stage == "match"]
     a = df[df.stage == "anomaly"]
     n_match = int(m.task_id.nunique())
     n_anom = int(a.task_id.nunique())
 
     # 1) 匹配周期：全部任务的匹配环节（首次决策口径）；无样本返回 None（审计 23）
-    cycle_match = float(m.dur_sec.sum() / n_match) if n_match else None
+    cycle_match = float(m.elapsed.sum() / n_match) if n_match else None
 
     # 1b) 含回退接管的累计匹配周期：每任务首次匹配耗时 + 该任务回退接管额外耗时
     #     （B1；不含排队与派送；现状无回退时与首次匹配相同）
     fb_by_task = df.groupby("task_id")["fallback_handling_sec"].sum()
-    m_rec = m.dur_sec + m.task_id.map(fb_by_task).fillna(0.0)
+    m_rec = m.elapsed + m.task_id.map(fb_by_task).fillna(0.0)
     match_recovery = float(m_rec.sum() / n_match) if n_match else None
 
     # 2) 异常周期：仅异常任务子集（分母=出现异常环节的任务数）；无样本返回 None
-    cycle_anomaly = float(a.dur_sec.sum() / n_anom) if n_anom else None
+    cycle_anomaly = float(a.elapsed.sum() / n_anom) if n_anom else None
 
     # P95（经验分位，线性插值；审计 B2）：无样本返回 None
     def p95(s) -> float | None:
@@ -44,12 +51,9 @@ def compute(rows: list[dict], total_tasks: int) -> dict:
     #    判据看匹配环节：owner=agent 且非异常（异常单必经人工确认），或已被回退
     #    高价值件 owner=agent+human_confirm，天然不进分母（§五：确认单不进分母）
     #    无自主任务时分母为 0，回退率返回 None（不写作 0，避免被误判为达标；审计 23）
-    m_idx = m.set_index("task_id")
-    auto_ids = set(m_idx.index[(m_idx.owner == "agent") & (m_idx.type == "normal")])
-    auto_ids |= set(m_idx.index[m_idx.owner == "fallback_takeover"])
+    auto_ids = {r["task_id"] for r in rows if eligible_match(r)}
     fb_rows = df[(df.is_fallback) & (df.owner == "fallback_takeover")]
     fallback_tasks = set(fb_rows.task_id)
-    assert fallback_tasks <= auto_ids, "回退任务必须属于自主执行集合"
     fallback = len(fallback_tasks) / len(auto_ids) if auto_ids else None
     auto_tasks = auto_ids
 
@@ -68,10 +72,10 @@ def compute(rows: list[dict], total_tasks: int) -> dict:
         "total_tasks": total_tasks,
         "avg_cycle_match_sec": None if cycle_match is None else round(cycle_match, 3),
         "match_recovery_sec": None if match_recovery is None else round(match_recovery, 3),
-        "p95_cycle_match_sec": p95(m.dur_sec),
+        "p95_cycle_match_sec": p95(m.elapsed),
         "p95_match_recovery_sec": p95(m_rec),
         "avg_cycle_anomaly_sec": None if cycle_anomaly is None else round(cycle_anomaly, 3),
-        "p95_cycle_anomaly_sec": p95(a.dur_sec),
+        "p95_cycle_anomaly_sec": p95(a.elapsed),
         "intervention_rate": None if intervention is None else round(intervention, 4),
         "fallback_rate": None if fallback is None else round(fallback, 4),
         "accept_rate": None if accept is None else round(accept, 4),
@@ -85,7 +89,7 @@ def compute(rows: list[dict], total_tasks: int) -> dict:
             "confirm_cases": int(len(conf)),
             "confirm_accepted": int(conf.confirm_accepted.sum()) if len(conf) else 0,
             "engine_tasks": int(df.loc[df.owner == "engine", "task_id"].nunique()),
-            "agent_only_tasks": len(auto_tasks),
+            "agent_only_tasks": len(auto_tasks - manual_tasks),
         },
         "log_positions": {
             "match": lines(df.stage == "match"),
@@ -98,8 +102,8 @@ def compute(rows: list[dict], total_tasks: int) -> dict:
 
 
 def improvement(cur: dict, new: dict) -> dict:
-    def drop(a: float, b: float) -> float:
-        return round((a - b) / a * 100, 1) if a and b is not None else 0.0
+    def drop(a, b) -> float | None:
+        return round((a - b) / a * 100, 1) if a and b is not None else None
     return {
         "cycle_match_drop_pct": drop(cur["avg_cycle_match_sec"], new["avg_cycle_match_sec"]),
         "match_recovery_drop_pct": drop(cur["match_recovery_sec"], new["match_recovery_sec"]),

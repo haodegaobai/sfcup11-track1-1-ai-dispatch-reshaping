@@ -1,0 +1,82 @@
+{
+  "seed": 20261127,
+  "generated": {
+    "total": 1000,
+    "normal": 920,
+    "addr_change": 38,
+    "no_answer": 23,
+    "reject": 19,
+    "anomaly": 80,
+    "anomaly_rate": 0.08,
+    "high_value": 2,
+    "high_value_injected": 1
+  },
+  "current": {
+    "total_tasks": 1000,
+    "avg_cycle_match_sec": 7.31,
+    "match_recovery_sec": 7.31,
+    "p95_cycle_match_sec": 12.0,
+    "p95_match_recovery_sec": 12.0,
+    "avg_cycle_anomaly_sec": 60.0,
+    "p95_cycle_anomaly_sec": 60.0,
+    "intervention_rate": 0.531,
+    "fallback_rate": null,
+    "accept_rate": null,
+    "fallback_extra_sec": 0.0,
+    "counts": {
+      "match_tasks": 1000,
+      "anomaly_tasks": 80,
+      "manual_tasks": 531,
+      "autonomous_tasks": 0,
+      "fallback_tasks": 0,
+      "confirm_cases": 0,
+      "confirm_accepted": 0,
+      "engine_tasks": 469,
+      "agent_only_tasks": 0
+    },
+    "log_positions": {
+      "match": "2–1081（共 1000 行）",
+      "anomaly": "3–1077（共 80 行）",
+      "manual": "2–1081（共 611 行）",
+      "fallback": "无",
+      "confirm": "无"
+    }
+  },
+  "reshaped": {
+    "total_tasks": 1000,
+    "avg_cycle_match_sec": 1.52,
+    "match_recovery_sec": 6.695,
+    "p95_cycle_match_sec": 1.5,
+    "p95_match_recovery_sec": 76.5,
+    "avg_cycle_anomaly_sec": 27.75,
+    "p95_cycle_anomaly_sec": 91.5,
+    "intervention_rate": 0.151,
+    "fallback_rate": 0.0752,
+    "accept_rate": 0.8537,
+    "fallback_extra_sec": 5175.0,
+    "counts": {
+      "match_tasks": 1000,
+      "anomaly_tasks": 80,
+      "manual_tasks": 151,
+      "autonomous_tasks": 918,
+      "fallback_tasks": 69,
+      "confirm_cases": 82,
+      "confirm_accepted": 70,
+      "engine_tasks": 0,
+      "agent_only_tasks": 849
+    },
+    "log_positions": {
+      "match": "2–1081（共 1000 行）",
+      "anomaly": "3–1077（共 80 行）",
+      "manual": "3–1081（共 151 行）",
+      "fallback": "7–1081（共 69 行）",
+      "confirm": "3–1077（共 82 行）"
+    }
+  },
+  "improvement": {
+    "cycle_match_drop_pct": 79.2,
+    "match_recovery_drop_pct": 8.4,
+    "cycle_anomaly_drop_pct": 53.8,
+    "intervention_drop_pct": 71.6
+  }
+}

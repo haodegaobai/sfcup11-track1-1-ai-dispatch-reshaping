@@ -130,7 +130,7 @@ def main() -> None:
 
     out = ROOT / "docs" / "参数取值决策表.md"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(lines), encoding="utf-8")
+    out.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(f"已生成: {out}")
     print(f"参数 {len(PP.PARAMS)} 条，自检 {'通过' if not issues else '有 ' + str(len(issues)) + ' 项问题'}")
 

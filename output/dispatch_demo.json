@@ -1,0 +1,673 @@
+{
+  "accepted": [
+    {
+      "seq": 1,
+      "action": "trigger",
+      "owner": "system",
+      "order": {
+        "id": "D01",
+        "zone": "A",
+        "value": 800,
+        "rider": null,
+        "revision": 0
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      }
+    },
+    {
+      "seq": 2,
+      "action": "ranked",
+      "owner": "agent",
+      "order": {
+        "id": "D01",
+        "zone": "A",
+        "value": 800,
+        "rider": null,
+        "revision": 0
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "candidates": [
+        "R1",
+        "R3"
+      ]
+    },
+    {
+      "seq": 3,
+      "action": "assigned",
+      "owner": "agent",
+      "order": {
+        "id": "D01",
+        "zone": "A",
+        "value": 800,
+        "rider": "R1",
+        "revision": 1
+      },
+      "loads": {
+        "R1": 1,
+        "R2": 0,
+        "R3": 2
+      }
+    },
+    {
+      "seq": 4,
+      "action": "address_changed",
+      "owner": "customer",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": "R1",
+        "revision": 1
+      },
+      "loads": {
+        "R1": 1,
+        "R2": 0,
+        "R3": 2
+      },
+      "previous_zone": "A"
+    },
+    {
+      "seq": 5,
+      "action": "assignment_revoked",
+      "owner": "system",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": null,
+        "revision": 2
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "previous_rider": "R1"
+    },
+    {
+      "seq": 6,
+      "action": "confirmation_requested",
+      "owner": "agent",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": null,
+        "revision": 2
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "candidates": [
+        "R2",
+        "R3"
+      ],
+      "reason": "address_change"
+    },
+    {
+      "seq": 7,
+      "action": "confirmed",
+      "owner": "dispatcher",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": null,
+        "revision": 2
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "choice": "R2"
+    },
+    {
+      "seq": 8,
+      "action": "assigned",
+      "owner": "dispatcher",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": "R2",
+        "revision": 3
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 1,
+        "R3": 2
+      }
+    },
+    {
+      "seq": 9,
+      "action": "closed",
+      "owner": "system",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": "R2",
+        "revision": 3
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 1,
+        "R3": 2
+      }
+    }
+  ],
+  "takeover": [
+    {
+      "seq": 1,
+      "action": "trigger",
+      "owner": "system",
+      "order": {
+        "id": "D01",
+        "zone": "A",
+        "value": 800,
+        "rider": null,
+        "revision": 0
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      }
+    },
+    {
+      "seq": 2,
+      "action": "ranked",
+      "owner": "agent",
+      "order": {
+        "id": "D01",
+        "zone": "A",
+        "value": 800,
+        "rider": null,
+        "revision": 0
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "candidates": [
+        "R1",
+        "R3"
+      ]
+    },
+    {
+      "seq": 3,
+      "action": "assigned",
+      "owner": "agent",
+      "order": {
+        "id": "D01",
+        "zone": "A",
+        "value": 800,
+        "rider": "R1",
+        "revision": 1
+      },
+      "loads": {
+        "R1": 1,
+        "R2": 0,
+        "R3": 2
+      }
+    },
+    {
+      "seq": 4,
+      "action": "address_changed",
+      "owner": "customer",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": "R1",
+        "revision": 1
+      },
+      "loads": {
+        "R1": 1,
+        "R2": 0,
+        "R3": 2
+      },
+      "previous_zone": "A"
+    },
+    {
+      "seq": 5,
+      "action": "assignment_revoked",
+      "owner": "system",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": null,
+        "revision": 2
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "previous_rider": "R1"
+    },
+    {
+      "seq": 6,
+      "action": "confirmation_requested",
+      "owner": "agent",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": null,
+        "revision": 2
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "candidates": [
+        "R2",
+        "R3"
+      ],
+      "reason": "address_change"
+    },
+    {
+      "seq": 7,
+      "action": "takeover",
+      "owner": "dispatcher",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": null,
+        "revision": 2
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "reason": "rejected"
+    },
+    {
+      "seq": 8,
+      "action": "assigned",
+      "owner": "dispatcher",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": "R3",
+        "revision": 3
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 3
+      }
+    },
+    {
+      "seq": 9,
+      "action": "closed",
+      "owner": "system",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": "R3",
+        "revision": 3
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 3
+      }
+    }
+  ],
+  "held": [
+    {
+      "seq": 1,
+      "action": "trigger",
+      "owner": "system",
+      "order": {
+        "id": "D01",
+        "zone": "A",
+        "value": 800,
+        "rider": null,
+        "revision": 0
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      }
+    },
+    {
+      "seq": 2,
+      "action": "ranked",
+      "owner": "agent",
+      "order": {
+        "id": "D01",
+        "zone": "A",
+        "value": 800,
+        "rider": null,
+        "revision": 0
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "candidates": [
+        "R1",
+        "R3"
+      ]
+    },
+    {
+      "seq": 3,
+      "action": "assigned",
+      "owner": "agent",
+      "order": {
+        "id": "D01",
+        "zone": "A",
+        "value": 800,
+        "rider": "R1",
+        "revision": 1
+      },
+      "loads": {
+        "R1": 1,
+        "R2": 0,
+        "R3": 2
+      }
+    },
+    {
+      "seq": 4,
+      "action": "address_changed",
+      "owner": "customer",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": "R1",
+        "revision": 1
+      },
+      "loads": {
+        "R1": 1,
+        "R2": 0,
+        "R3": 2
+      },
+      "previous_zone": "A"
+    },
+    {
+      "seq": 5,
+      "action": "assignment_revoked",
+      "owner": "system",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": null,
+        "revision": 2
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "previous_rider": "R1"
+    },
+    {
+      "seq": 6,
+      "action": "confirmation_requested",
+      "owner": "agent",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": null,
+        "revision": 2
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "candidates": [
+        "R2",
+        "R3"
+      ],
+      "reason": "address_change"
+    },
+    {
+      "seq": 7,
+      "action": "takeover",
+      "owner": "dispatcher",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": null,
+        "revision": 2
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "reason": "rejected"
+    },
+    {
+      "seq": 8,
+      "action": "held",
+      "owner": "dispatcher",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 800,
+        "rider": null,
+        "revision": 2
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "reason": "selected_rider_unavailable"
+    }
+  ],
+  "high": [
+    {
+      "seq": 1,
+      "action": "trigger",
+      "owner": "system",
+      "order": {
+        "id": "D01",
+        "zone": "A",
+        "value": 5200,
+        "rider": null,
+        "revision": 0
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      }
+    },
+    {
+      "seq": 2,
+      "action": "confirmation_requested",
+      "owner": "agent",
+      "order": {
+        "id": "D01",
+        "zone": "A",
+        "value": 5200,
+        "rider": null,
+        "revision": 0
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "candidates": [
+        "R1",
+        "R3"
+      ],
+      "reason": "high_value"
+    },
+    {
+      "seq": 3,
+      "action": "confirmed",
+      "owner": "dispatcher",
+      "order": {
+        "id": "D01",
+        "zone": "A",
+        "value": 5200,
+        "rider": null,
+        "revision": 0
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "choice": "R1"
+    },
+    {
+      "seq": 4,
+      "action": "assigned",
+      "owner": "dispatcher",
+      "order": {
+        "id": "D01",
+        "zone": "A",
+        "value": 5200,
+        "rider": "R1",
+        "revision": 1
+      },
+      "loads": {
+        "R1": 1,
+        "R2": 0,
+        "R3": 2
+      }
+    },
+    {
+      "seq": 5,
+      "action": "address_changed",
+      "owner": "customer",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 5200,
+        "rider": "R1",
+        "revision": 1
+      },
+      "loads": {
+        "R1": 1,
+        "R2": 0,
+        "R3": 2
+      },
+      "previous_zone": "A"
+    },
+    {
+      "seq": 6,
+      "action": "assignment_revoked",
+      "owner": "system",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 5200,
+        "rider": null,
+        "revision": 2
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "previous_rider": "R1"
+    },
+    {
+      "seq": 7,
+      "action": "confirmation_requested",
+      "owner": "agent",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 5200,
+        "rider": null,
+        "revision": 2
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "candidates": [
+        "R2",
+        "R3"
+      ],
+      "reason": "address_change"
+    },
+    {
+      "seq": 8,
+      "action": "confirmed",
+      "owner": "dispatcher",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 5200,
+        "rider": null,
+        "revision": 2
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 0,
+        "R3": 2
+      },
+      "choice": "R2"
+    },
+    {
+      "seq": 9,
+      "action": "assigned",
+      "owner": "dispatcher",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 5200,
+        "rider": "R2",
+        "revision": 3
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 1,
+        "R3": 2
+      }
+    },
+    {
+      "seq": 10,
+      "action": "closed",
+      "owner": "system",
+      "order": {
+        "id": "D01",
+        "zone": "B",
+        "value": 5200,
+        "rider": "R2",
+        "revision": 3
+      },
+      "loads": {
+        "R1": 0,
+        "R2": 1,
+        "R3": 2
+      }
+    }
+  ]
+}

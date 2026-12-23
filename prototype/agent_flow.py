@@ -12,7 +12,7 @@ B6  异常类型（改址/无人接/拒收）→ 智能体生成方案 + 人工�
 口径要点（论文 §3 必须写）
 --------------------------
 1. 回退耗时 `fallback_handling_sec` 单列，**不并入**匹配/异常周期（与坑#3 同构）。
-   若并入，匹配周期会被接管成本污染，反映的不再是"决策速度"。
+   累计匹配另加接管成本，衡量无排队的处理耗时。
 2. 采纳被拒 ≠ 回退：采纳失败发生在"人工确认"分支，不计入回退率分母。
 3. 回退率分母 = **匹配环节由智能体自主决策的任务**（含事后被回退的，owner 为
    `agent` 或 `fallback_takeover`；异常单因必经人工确认不计入）。
@@ -47,26 +47,40 @@ def simulate(tasks: list[Task], seed: int = PP.SEED,
              overrides: dict | None = None,
              circuit: int | None = None,
              circuit_window: int = 10,
-             circuit_cooldown: int = 10) -> list[dict]:
+             circuit_cooldown: int = 10,
+             stream: str = "legacy") -> list[dict]:
     """weather_window: 全局天气事件影响的连续任务比例（0 表示关闭）。
-    circuit: 滚动窗口熔断阈值。语义：同一区域**最近 circuit_window 单**内
-             出现 >= circuit 次回退，则该区域随后 circuit_cooldown 单暂停自主执行。
+    circuit: 滚动窗口熔断阈值。语义：同一区域最近 circuit_window 次合资格常规自主决策内
+             出现 >= circuit 次回退，则该区域随后 circuit_cooldown 个合资格常规单暂停自主执行（触发时清空窗口，期末截断）。
              None 表示关闭。
     注：不能用"连续 N 单"作判据——同一区域的任务在全局序列里间隔 REGION 单，
         严格要求"连续"在 7% 回退率下几乎不可能触发（概率 ~0.03%^N），
         会导致熔断形同虚设（2026-12-14 实测：三档配置结果完全相同）。
     """
-    rnd_acc = random.Random(seed + 3)      # 准确率抽签（独立流）
-    rnd_accept = random.Random(seed + 4)   # 采纳率抽签（独立流）
-    rnd_weather = random.Random(seed + 99)  # 天气窗口位置（独立流）
-    ov = overrides or {}
-    get = lambda k: ov.get(k, PP.get(k))          # noqa: E731
-    ai_match = get("ai_match_sec")
-    ai_anom = get("ai_anomaly_sec")
-    confirm = get("ai_confirm_sec")
-    takeover = get("ai_takeover_sec")
-    accuracy = get("ai_accuracy")
-    accept = get("ai_accept_rate")
+    if not 0 <= weather_window <= 1:
+        raise ValueError("weather_window 必须位于 [0, 1]")
+    if any(type(v) is not int or v < 1 for v in (circuit_window, circuit_cooldown)):
+        raise ValueError("熔断窗口与冷却长度必须为正整数")
+    if circuit is not None and (type(circuit) is not int or not 1 <= circuit <= circuit_window):
+        raise ValueError("熔断阈值必须位于窗口内")
+    if stream not in ("legacy", "split"):
+        raise ValueError("未知随机流")
+    # 保留历史序列供对账。新试验把用途和完整种子一起编码，避免 s+4 与 (s+1)+3 相同。
+    def rng(purpose, offset):
+        return random.Random(seed + offset if stream == "legacy" else f"dispatch:{purpose}:{seed}")
+    rnd_acc = rng("accuracy", 3)
+    rnd_accept = rng("accept", 4)
+    rnd_weather = rng("weather", 99)
+    config = PP.simulation_params((
+        "ai_match_sec", "ai_anomaly_sec", "ai_confirm_sec",
+        "ai_takeover_sec", "ai_accuracy", "ai_accept_rate",
+    ), overrides)
+    ai_match = config["ai_match_sec"]
+    ai_anom = config["ai_anomaly_sec"]
+    confirm = config["ai_confirm_sec"]
+    takeover = config["ai_takeover_sec"]
+    accuracy = config["ai_accuracy"]
+    accept = config["ai_accept_rate"]
 
     # 虚拟区域：用于"区域性熔断"，task_id % REGION 视为同一网格
     REGION = 20
@@ -75,9 +89,9 @@ def simulate(tasks: list[Task], seed: int = PP.SEED,
 
     # 天气全局事件的连续窗口（B3）：整段降级为人工接管
     weather_ids: set[int] = set()
-    if weather_window > 0:
+    if tasks and weather_window > 0:
         k = max(1, int(len(tasks) * weather_window))
-        start = rnd_weather.randrange(0, max(1, len(tasks) - k))
+        start = rnd_weather.randrange(len(tasks) - k + 1)
         weather_ids = {tasks[i].task_id for i in range(start, start + k)}
 
     rows: list[dict] = []

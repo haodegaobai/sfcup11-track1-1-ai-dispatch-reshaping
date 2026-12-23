@@ -1,0 +1,79 @@
+{
+  "legacy_early": {
+    "n": 1000,
+    "baseline": 7.31,
+    "mean": 6.343925,
+    "slower": 47,
+    "exceed": 1,
+    "slower_passing": 46
+  },
+  "legacy_late": {
+    "n": 1000,
+    "baseline": 6.93,
+    "mean": 6.77135,
+    "slower": 384,
+    "exceed": 1,
+    "slower_passing": 383
+  },
+  "split_early": {
+    "n": 1000,
+    "baseline": 7.41123,
+    "mean": 6.39556,
+    "slower": 45,
+    "exceed": 0,
+    "slower_passing": 45
+  },
+  "split_late": {
+    "n": 1000,
+    "baseline": 7.01665,
+    "mean": 6.81151,
+    "slower": 374,
+    "exceed": 0,
+    "slower_passing": 374
+  },
+  "grid": [
+    {
+      "accuracy": 0.9,
+      "den": 918,
+      "fallback": 88,
+      "over": false,
+      "baseline": 7.31,
+      "cumulative": 8.12,
+      "slower": true
+    },
+    {
+      "accuracy": 0.91,
+      "den": 918,
+      "fallback": 81,
+      "over": false,
+      "baseline": 7.31,
+      "cumulative": 7.595,
+      "slower": true
+    },
+    {
+      "accuracy": 0.93,
+      "den": 918,
+      "fallback": 69,
+      "over": false,
+      "baseline": 7.31,
+      "cumulative": 6.695,
+      "slower": false
+    },
+    {
+      "accuracy": 0.97,
+      "den": 918,
+      "fallback": 34,
+      "over": false,
+      "baseline": 7.31,
+      "cumulative": 4.07,
+      "slower": false
+    }
+  ],
+  "confirm_all": {
+    "changed": 918,
+    "rejected": 163,
+    "cumulative": 22.925,
+    "intervention": 1.0,
+    "fallback_rate": null
+  }
+}

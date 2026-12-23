@@ -1,0 +1,584 @@
+{
+  "baseline": {
+    "current": {
+      "total_tasks": 1000,
+      "avg_cycle_match_sec": 7.31,
+      "match_recovery_sec": 7.31,
+      "p95_cycle_match_sec": 12.0,
+      "p95_match_recovery_sec": 12.0,
+      "avg_cycle_anomaly_sec": 60.0,
+      "p95_cycle_anomaly_sec": 60.0,
+      "intervention_rate": 0.531,
+      "fallback_rate": null,
+      "accept_rate": null,
+      "fallback_extra_sec": 0.0,
+      "counts": {
+        "match_tasks": 1000,
+        "anomaly_tasks": 80,
+        "manual_tasks": 531,
+        "autonomous_tasks": 0,
+        "fallback_tasks": 0,
+        "confirm_cases": 0,
+        "confirm_accepted": 0,
+        "engine_tasks": 469,
+        "agent_only_tasks": 0
+      },
+      "log_positions": {
+        "match": "2–1081（共 1000 行）",
+        "anomaly": "3–1077（共 80 行）",
+        "manual": "2–1081（共 611 行）",
+        "fallback": "无",
+        "confirm": "无"
+      }
+    },
+    "reshaped": {
+      "total_tasks": 1000,
+      "avg_cycle_match_sec": 1.52,
+      "match_recovery_sec": 6.695,
+      "p95_cycle_match_sec": 1.5,
+      "p95_match_recovery_sec": 76.5,
+      "avg_cycle_anomaly_sec": 27.75,
+      "p95_cycle_anomaly_sec": 91.5,
+      "intervention_rate": 0.151,
+      "fallback_rate": 0.0752,
+      "accept_rate": 0.8537,
+      "fallback_extra_sec": 5175.0,
+      "counts": {
+        "match_tasks": 1000,
+        "anomaly_tasks": 80,
+        "manual_tasks": 151,
+        "autonomous_tasks": 918,
+        "fallback_tasks": 69,
+        "confirm_cases": 82,
+        "confirm_accepted": 70,
+        "engine_tasks": 0,
+        "agent_only_tasks": 849
+      },
+      "log_positions": {
+        "match": "2–1081（共 1000 行）",
+        "anomaly": "3–1077（共 80 行）",
+        "manual": "3–1081（共 151 行）",
+        "fallback": "7–1081（共 69 行）",
+        "confirm": "3–1077（共 82 行）"
+      }
+    },
+    "improvement": {
+      "cycle_match_drop_pct": 79.2,
+      "match_recovery_drop_pct": 8.4,
+      "cycle_anomaly_drop_pct": 53.8,
+      "intervention_drop_pct": 71.6
+    }
+  },
+  "scenario_files": [
+    "circuit_2.csv",
+    "circuit_3.csv",
+    "weather.csv"
+  ],
+  "A_accuracy_accept": [
+    {
+      "accuracy": 0.9,
+      "accept": 0.75,
+      "match": 1.595,
+      "anom": 32.438,
+      "interv": 0.17,
+      "fallback": 0.0959,
+      "fb_num": 88,
+      "den": 918,
+      "fb_exact": 0.09586056644880174,
+      "over": false
+    },
+    {
+      "accuracy": 0.9,
+      "accept": 0.825,
+      "match": 1.52,
+      "anom": 27.75,
+      "interv": 0.17,
+      "fallback": 0.0959,
+      "fb_num": 88,
+      "den": 918,
+      "fb_exact": 0.09586056644880174,
+      "over": false
+    },
+    {
+      "accuracy": 0.9,
+      "accept": 0.9,
+      "match": 1.52,
+      "anom": 23.062,
+      "interv": 0.17,
+      "fallback": 0.0959,
+      "fb_num": 88,
+      "den": 918,
+      "fb_exact": 0.09586056644880174,
+      "over": false
+    },
+    {
+      "accuracy": 0.93,
+      "accept": 0.75,
+      "match": 1.595,
+      "anom": 32.438,
+      "interv": 0.151,
+      "fallback": 0.0752,
+      "fb_num": 69,
+      "den": 918,
+      "fb_exact": 0.07516339869281045,
+      "over": false
+    },
+    {
+      "accuracy": 0.93,
+      "accept": 0.825,
+      "match": 1.52,
+      "anom": 27.75,
+      "interv": 0.151,
+      "fallback": 0.0752,
+      "fb_num": 69,
+      "den": 918,
+      "fb_exact": 0.07516339869281045,
+      "over": false
+    },
+    {
+      "accuracy": 0.93,
+      "accept": 0.9,
+      "match": 1.52,
+      "anom": 23.062,
+      "interv": 0.151,
+      "fallback": 0.0752,
+      "fb_num": 69,
+      "den": 918,
+      "fb_exact": 0.07516339869281045,
+      "over": false
+    },
+    {
+      "accuracy": 0.97,
+      "accept": 0.75,
+      "match": 1.595,
+      "anom": 32.438,
+      "interv": 0.116,
+      "fallback": 0.037,
+      "fb_num": 34,
+      "den": 918,
+      "fb_exact": 0.037037037037037035,
+      "over": false
+    },
+    {
+      "accuracy": 0.97,
+      "accept": 0.825,
+      "match": 1.52,
+      "anom": 27.75,
+      "interv": 0.116,
+      "fallback": 0.037,
+      "fb_num": 34,
+      "den": 918,
+      "fb_exact": 0.037037037037037035,
+      "over": false
+    },
+    {
+      "accuracy": 0.97,
+      "accept": 0.9,
+      "match": 1.52,
+      "anom": 23.062,
+      "interv": 0.116,
+      "fallback": 0.037,
+      "fb_num": 34,
+      "den": 918,
+      "fb_exact": 0.037037037037037035,
+      "over": false
+    }
+  ],
+  "B_baseline": [
+    {
+      "manual": 8,
+      "ratio": 0.4,
+      "match": 5.792,
+      "interv": 0.632,
+      "drop_match": 73.8,
+      "drop_interv": 76.1
+    },
+    {
+      "manual": 8,
+      "ratio": 0.5,
+      "match": 5.186,
+      "interv": 0.531,
+      "drop_match": 70.7,
+      "drop_interv": 71.6
+    },
+    {
+      "manual": 8,
+      "ratio": 0.6,
+      "match": 4.562,
+      "interv": 0.427,
+      "drop_match": 66.7,
+      "drop_interv": 64.6
+    },
+    {
+      "manual": 12,
+      "ratio": 0.4,
+      "match": 8.32,
+      "interv": 0.632,
+      "drop_match": 81.7,
+      "drop_interv": 76.1
+    },
+    {
+      "manual": 12,
+      "ratio": 0.5,
+      "match": 7.31,
+      "interv": 0.531,
+      "drop_match": 79.2,
+      "drop_interv": 71.6
+    },
+    {
+      "manual": 12,
+      "ratio": 0.6,
+      "match": 6.27,
+      "interv": 0.427,
+      "drop_match": 75.8,
+      "drop_interv": 64.6
+    },
+    {
+      "manual": 15,
+      "ratio": 0.4,
+      "match": 10.216,
+      "interv": 0.632,
+      "drop_match": 85.1,
+      "drop_interv": 76.1
+    },
+    {
+      "manual": 15,
+      "ratio": 0.5,
+      "match": 8.903,
+      "interv": 0.531,
+      "drop_match": 82.9,
+      "drop_interv": 71.6
+    },
+    {
+      "manual": 15,
+      "ratio": 0.6,
+      "match": 7.551,
+      "interv": 0.427,
+      "drop_match": 79.9,
+      "drop_interv": 64.6
+    }
+  ],
+  "C_weather": [
+    {
+      "window": 0.0,
+      "match": 1.52,
+      "interv": 0.151,
+      "fallback": 0.0752,
+      "manual": 151,
+      "num": 69,
+      "den": 918,
+      "cumulative": 6.695
+    },
+    {
+      "window": 0.02,
+      "match": 2.99,
+      "interv": 0.168,
+      "fallback": 0.0766,
+      "manual": 168,
+      "num": 69,
+      "den": 901,
+      "cumulative": 8.165
+    },
+    {
+      "window": 0.08,
+      "match": 7.39,
+      "interv": 0.218,
+      "fallback": 0.0778,
+      "manual": 218,
+      "num": 66,
+      "den": 848,
+      "cumulative": 12.34
+    }
+  ],
+  "D_circuit": [
+    {
+      "circuit": "关闭",
+      "fallback": 0.0752,
+      "fallback_num": 69,
+      "auto_den": 918,
+      "interv": 0.151,
+      "match": 1.52,
+      "manual": 151,
+      "frozen": 0,
+      "moved_fallback": 0,
+      "moved_rate": null
+    },
+    {
+      "circuit": "近10单≥3次",
+      "fallback": 0.0764,
+      "fallback_num": 66,
+      "auto_den": 864,
+      "interv": 0.202,
+      "match": 5.489,
+      "manual": 202,
+      "frozen": 54,
+      "moved_fallback": 3,
+      "moved_rate": 0.0556
+    },
+    {
+      "circuit": "近10单≥2次",
+      "fallback": 0.0765,
+      "fallback_num": 59,
+      "auto_den": 771,
+      "interv": 0.288,
+      "match": 12.325,
+      "manual": 288,
+      "frozen": 147,
+      "moved_fallback": 10,
+      "moved_rate": 0.068
+    }
+  ],
+  "F_time_params": [
+    {
+      "cumulative": 5.695,
+      "param": "ai_match_sec",
+      "flow": "reshaped",
+      "value": 0.5,
+      "match": 0.52,
+      "anom": 27.75,
+      "interv": 0.151,
+      "fallback": 0.0752
+    },
+    {
+      "cumulative": 6.695,
+      "param": "ai_match_sec",
+      "flow": "reshaped",
+      "value": 1.5,
+      "match": 1.52,
+      "anom": 27.75,
+      "interv": 0.151,
+      "fallback": 0.0752
+    },
+    {
+      "cumulative": 7.195,
+      "param": "ai_match_sec",
+      "flow": "reshaped",
+      "value": 2.0,
+      "match": 2.02,
+      "anom": 27.75,
+      "interv": 0.151,
+      "fallback": 0.0752
+    },
+    {
+      "cumulative": 6.695,
+      "param": "ai_anomaly_sec",
+      "flow": "reshaped",
+      "value": 3,
+      "match": 1.52,
+      "anom": 24.25,
+      "interv": 0.151,
+      "fallback": 0.0752
+    },
+    {
+      "cumulative": 6.695,
+      "param": "ai_anomaly_sec",
+      "flow": "reshaped",
+      "value": 6.5,
+      "match": 1.52,
+      "anom": 27.75,
+      "interv": 0.151,
+      "fallback": 0.0752
+    },
+    {
+      "cumulative": 6.695,
+      "param": "ai_anomaly_sec",
+      "flow": "reshaped",
+      "value": 10,
+      "match": 1.52,
+      "anom": 31.25,
+      "interv": 0.151,
+      "fallback": 0.0752
+    },
+    {
+      "cumulative": 6.685,
+      "param": "ai_confirm_sec",
+      "flow": "reshaped",
+      "value": 5,
+      "match": 1.51,
+      "anom": 22.75,
+      "interv": 0.151,
+      "fallback": 0.0752
+    },
+    {
+      "cumulative": 6.695,
+      "param": "ai_confirm_sec",
+      "flow": "reshaped",
+      "value": 10,
+      "match": 1.52,
+      "anom": 27.75,
+      "interv": 0.151,
+      "fallback": 0.0752
+    },
+    {
+      "cumulative": 6.705,
+      "param": "ai_confirm_sec",
+      "flow": "reshaped",
+      "value": 15,
+      "match": 1.53,
+      "anom": 32.75,
+      "interv": 0.151,
+      "fallback": 0.0752
+    },
+    {
+      "cumulative": 3.59,
+      "param": "ai_takeover_sec",
+      "flow": "reshaped",
+      "value": 30,
+      "match": 1.52,
+      "anom": 21.0,
+      "interv": 0.151,
+      "fallback": 0.0752
+    },
+    {
+      "cumulative": 6.695,
+      "param": "ai_takeover_sec",
+      "flow": "reshaped",
+      "value": 75,
+      "match": 1.52,
+      "anom": 27.75,
+      "interv": 0.151,
+      "fallback": 0.0752
+    },
+    {
+      "cumulative": 9.8,
+      "param": "ai_takeover_sec",
+      "flow": "reshaped",
+      "value": 120,
+      "match": 1.52,
+      "anom": 34.5,
+      "interv": 0.151,
+      "fallback": 0.0752
+    },
+    {
+      "cumulative": 6.841,
+      "param": "cur_engine_sec",
+      "flow": "current",
+      "value": 1,
+      "match": 6.841,
+      "anom": 60.0,
+      "interv": 0.531,
+      "fallback": null
+    },
+    {
+      "cumulative": 7.31,
+      "param": "cur_engine_sec",
+      "flow": "current",
+      "value": 2,
+      "match": 7.31,
+      "anom": 60.0,
+      "interv": 0.531,
+      "fallback": null
+    },
+    {
+      "cumulative": 7.779,
+      "param": "cur_engine_sec",
+      "flow": "current",
+      "value": 3,
+      "match": 7.779,
+      "anom": 60.0,
+      "interv": 0.531,
+      "fallback": null
+    },
+    {
+      "cumulative": 7.31,
+      "param": "cur_anomaly_manual_sec",
+      "flow": "current",
+      "value": 30,
+      "match": 7.31,
+      "anom": 30.0,
+      "interv": 0.531,
+      "fallback": null
+    },
+    {
+      "cumulative": 7.31,
+      "param": "cur_anomaly_manual_sec",
+      "flow": "current",
+      "value": 60,
+      "match": 7.31,
+      "anom": 60.0,
+      "interv": 0.531,
+      "fallback": null
+    },
+    {
+      "cumulative": 7.31,
+      "param": "cur_anomaly_manual_sec",
+      "flow": "current",
+      "value": 90,
+      "match": 7.31,
+      "anom": 90.0,
+      "interv": 0.531,
+      "fallback": null
+    }
+  ],
+  "E_critical_accuracy": 0.9,
+  "E_multiseed": [
+    {
+      "accuracy": 0.9,
+      "seeds": 1000,
+      "valid": 1000,
+      "exceed": 489,
+      "exceed_rate": 0.489,
+      "by_cap": {
+        "0.05": 1000,
+        "0.1": 489,
+        "0.15": 0
+      },
+      "slower": 941,
+      "slower_passing": 452,
+      "fallback_min": 63,
+      "fallback_max": 117,
+      "fallback_median": 91.0
+    },
+    {
+      "accuracy": 0.91,
+      "seeds": 1000,
+      "valid": 1000,
+      "exceed": 153,
+      "exceed_rate": 0.153,
+      "by_cap": {
+        "0.05": 1000,
+        "0.1": 153,
+        "0.15": 0
+      },
+      "slower": 725,
+      "slower_passing": 572,
+      "fallback_min": 56,
+      "fallback_max": 109,
+      "fallback_median": 83.0
+    },
+    {
+      "accuracy": 0.93,
+      "seeds": 1000,
+      "valid": 1000,
+      "exceed": 1,
+      "exceed_rate": 0.001,
+      "by_cap": {
+        "0.05": 993,
+        "0.1": 1,
+        "0.15": 0
+      },
+      "slower": 47,
+      "slower_passing": 46,
+      "fallback_min": 39,
+      "fallback_max": 92,
+      "fallback_median": 64.0
+    },
+    {
+      "accuracy": 0.97,
+      "seeds": 1000,
+      "valid": 1000,
+      "exceed": 0,
+      "exceed_rate": 0.0,
+      "by_cap": {
+        "0.05": 0,
+        "0.1": 0,
+        "0.15": 0
+      },
+      "slower": 0,
+      "slower_passing": 0,
+      "fallback_min": 13,
+      "fallback_max": 44,
+      "fallback_median": 27.0
+    }
+  ]
+}

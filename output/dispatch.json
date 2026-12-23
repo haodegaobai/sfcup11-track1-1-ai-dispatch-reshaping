@@ -1,0 +1,15 @@
+{
+  "n": 1000,
+  "assigned": 991,
+  "held": 9,
+  "capacity": 12,
+  "max_load": 12,
+  "replans": 38,
+  "boundaries": {
+    "B0": 919,
+    "B1": 2,
+    "B2": 22,
+    "B4": 58,
+    "B6": 37
+  }
+}
