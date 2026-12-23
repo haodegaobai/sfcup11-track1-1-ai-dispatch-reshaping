@@ -189,7 +189,7 @@ def figure2() -> None:
     w = 0.34
 
     # ---- (a) 周期（秒）
-    labels = ["匹配周期\n(秒/单)", "异常周期\n(秒/件)"]
+    labels = ["首次匹配\n(秒/单)", "异常周期\n(秒/件)"]
     cur_vals = [CUR["avg_cycle_match_sec"], CUR["avg_cycle_anomaly_sec"]]
     new_vals = [NEW["avg_cycle_match_sec"], NEW["avg_cycle_anomaly_sec"]]
     xs = [0, 1]
@@ -223,7 +223,7 @@ def figure2() -> None:
     # 原因：柱高 7.52% 与 10% 上限虚线仅差 2.48 个百分点，而 7pt 文字在该坐标下
     # 约占 4 个百分点高；若按柱顶放置（y=7.52, va=center），文字上沿会跨到 9.5%
     # 与虚线相撞。降到柱中部（y=3.76）后文字占据约 1.8%–5.8%，与虚线留出余量。
-    ax2.text(xs2[1] + w / 2 + 0.04, NEW["fallback_rate"] * 100 / 2,
+    ax2.text(xs2[1] + w + 0.06, NEW["fallback_rate"] * 100 / 2,
              f"{NEW['fallback_rate'] * 100:.2f}%", ha="left", va="center", fontsize=7.0)
     ax2.text(xs2[1] - w / 2, 1.2, "不适用", ha="center", va="bottom",
              fontsize=6.8, color="0.30")
@@ -236,7 +236,7 @@ def figure2() -> None:
     ax2.set_xticklabels(["人工介入率", "回退率"], fontsize=7.2)
     ax2.set_ylabel("占比（%）", fontsize=7.4)
     ax2.set_ylim(0, 64)
-    ax2.set_xlim(-0.62, 1.66)
+    ax2.set_xlim(-0.62, 1.95)
     ax2.set_title("（b）人工介入与回退", fontsize=8.2, pad=4)
     ax2.tick_params(axis="y", labelsize=6.8)
 

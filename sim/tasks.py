@@ -27,6 +27,8 @@ def generate(n: int = PP.N_TASKS, seed: int = PP.SEED,
     抽签顺序：先定 type，再独立抽 high_value —— 两者独立（论文需声明该独立性假设，
     见踩坑 #9）。注入单优先选择 normal 任务，避免与异常分支纠缠（D-7）。
     """
+    if type(n) is not int or type(inject) is not int or not 0 <= inject <= n:
+        raise ValueError("任务数和注入数应为非负整数且 inject ≤ n")
     rnd = random.Random(seed)
     p_addr = PP.get("anom_addr")
     p_reject = PP.get("anom_reject")
@@ -57,6 +59,8 @@ def generate(n: int = PP.N_TASKS, seed: int = PP.SEED,
         if t.type == "normal" and not t.high_value:
             tasks[idx] = Task(t.task_id, t.type, True, True)
             need -= 1
+    if need:
+        raise ValueError("可注入的非高价值常规任务不足")
     return tasks
 
 
@@ -68,7 +72,7 @@ def summarize(tasks: list[Task]) -> dict:
         "no_answer": sum(t.type == "no_answer" for t in tasks),
         "reject": sum(t.type == "reject" for t in tasks),
         "anomaly": sum(t.is_anomaly for t in tasks),
-        "anomaly_rate": round(sum(t.is_anomaly for t in tasks) / len(tasks), 4),
+        "anomaly_rate": round(sum(t.is_anomaly for t in tasks) / len(tasks), 4) if tasks else None,
         "high_value": sum(t.high_value for t in tasks),
         "high_value_injected": sum(t.injected for t in tasks),
     }
