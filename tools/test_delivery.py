@@ -95,7 +95,8 @@ def sample_pdf(count):
         for index, label in [(0,"主要结果概括"),(1,"摘要"),(count-1,"参考文献")]:
             doc[index].insert_text((65,80), label, fontname="china-s")
         if count == 11:
-            for i, text in enumerate(("337组由未变慢转为变慢", "任务957仅剩R098", "配对种子与跨样本复核"), 2):
+            for i, text in enumerate(("337组由未变慢转为变慢", "任务957仅剩R098", "配对种子与跨样本复核",
+                                      "共享调度员时的授权选择", "先验证可行性", "引擎优先"), 2):
                 doc[i].insert_text((65,80), text, fontname="china-s")
         return doc.tobytes()
 

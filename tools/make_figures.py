@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""生成论文插图（图 1 决策链与三级边界、图 2 四指标对比）
+"""生成论文插图（决策链、时序、指标、队列和风险）
 
 纪律
 ----
@@ -11,7 +11,7 @@
 3. 黑白打印可读：现状/重塑用填充与线型区分，不只靠颜色。
 
 用法: python tools/make_figures.py
-产出: paper/figures/fig1_decision_chain.pdf, paper/figures/fig2_metrics.pdf
+产出 paper/figures/ 下的五份 PDF
 """
 from __future__ import annotations
 
@@ -278,10 +278,50 @@ def timeline():
     plt.close(fig)
 
 
+
+def study_figures():
+    data = json.loads((ROOT/"output/routing.json").read_text("utf-8"))["theory"]
+    ink, teal = "#193048", "#007466"
+    fig,axes = plt.subplots(1,2,figsize=(6.23,2.56))
+    for ax,key,title in zip(axes,("slower","over"),("（a）累计匹配慢于现状","（b）自主回退率超过 10%")):
+        ax.set_title(title,fontsize=9,pad=6)
+        for method,label,color,ls in (("direct","直接匹配",ink,"--"),("first","引擎优先",teal,"-")):
+            rows = data[method]["grid"]
+            ax.plot([100*r["p"] for r in rows],[100*r[key] for r in rows],ls,color=color,lw=1.5,label=label)
+        ax.axhline(5,ls=":",color="#993b24",lw=1)
+        ax.axvline(93,ls=":",color="#777777",lw=.65)
+        ax.set(xlim=(90,97),ylim=(0,100 if key=="slower" else 55),xlabel="设定通过概率（%）")
+        ax.set_xticks(range(90,98))
+        ax.spines[["top","right"]].set_visible(False)
+        ax.grid(axis="y",lw=.35,alpha=.4)
+        ax.legend(loc="upper right",frameon=False,fontsize=7)
+    axes[0].set_ylabel("发生概率（%）")
+    fig.subplots_adjust(left=.09,bottom=.20,top=.87,wspace=.22,right=.98)
+    fig.savefig(FIG_DIR/"risk.pdf",metadata={"CreationDate":None,"ModDate":None})
+    plt.close(fig)
+    data = json.loads((ROOT/"output/queue.json").read_text("utf-8"))["holdout"]
+    fig,axes = plt.subplots(1,2,figsize=(6.23,2.36))
+    labels = ["直接匹配","引擎优先","等候阈值 0 秒","等候阈值 5 秒","等候阈值 15 秒","等候阈值 30 秒"]
+    for ax,key,title in zip(axes,("match","p99"),("（a）平均匹配用时（秒）","（b）批内 P99 均值（秒）")):
+        vals = [r[key] for r in data[2:]]
+        bars = ax.barh(range(len(vals)),vals,color=[ink,teal]+["#8d9da9"]*4,height=.62)
+        bars[1].set_hatch("////")
+        ax.set_yticks(range(len(vals)),labels if key=="match" else [""]*len(vals))
+        ax.invert_yaxis()
+        ax.set_xlim(0,max(vals)*1.29)
+        ax.bar_label(bars,fmt="%.2f",padding=3,fontsize=7.5)
+        ax.set_title(title,fontsize=9)
+        ax.spines[["top","right","left"]].set_visible(False)
+        ax.tick_params(axis="y",length=0)
+    fig.subplots_adjust(left=.165,bottom=.13,top=.865,wspace=.09,right=.995)
+    fig.savefig(FIG_DIR/"queue.pdf",metadata={"CreationDate":None,"ModDate":None})
+    plt.close(fig)
+
 if __name__ == "__main__":
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     figure1()
     figure2()
     timeline()
+    study_figures()
     print(f"已生成: {FIG_DIR / 'fig1_decision_chain.pdf'}")
     print(f"已生成: {FIG_DIR / 'fig2_metrics.pdf'}")

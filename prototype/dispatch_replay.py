@@ -68,15 +68,17 @@ def make_scenario(batch, seed=params.SEED):
     return Scenario(orders, MappingProxyType(draws))
 
 
-def simulate(batch, capacity=12, seed=params.SEED):
+def simulate(batch, capacity=12, seed=params.SEED, *, strategy="extra", evidence=None):
+    if strategy not in ("extra","near","reserve","guard"):
+        raise ValueError("未知指派策略")
     if type(capacity) is not int or capacity < 0:
         raise ValueError("容量应为非负整数")
     scenario = batch if isinstance(batch, Scenario) else make_scenario(batch, seed)
     tasks.require_batch(o.task for o in scenario.orders)
-    return _run(scenario.orders, capacity, scenario.draws.__getitem__)
+    return _run(scenario.orders, capacity, scenario.draws.__getitem__, strategy, evidence)
 
 
-def _run(orders, capacity, draw):
+def _run(orders, capacity, draw, strategy="extra", evidence=None):
     fleet = [Courier(f"R{i:03d}", i % 10 + 0.5, i // 10 + 0.5) for i in range(100)]
     trace, assigned = [], {}
 
@@ -95,13 +97,33 @@ def _run(orders, capacity, draw):
             km = sum(distance(a,b) for a,b in zip(stops, stops[1:]))
             eta = km * 3 + (len(stops) - 1) * 4.5
             choices.append((extra, eta, rider.name, rider))
-        return nearby, sorted(choices, key=lambda c: (c[0], c[1], c[2]))
+        return nearby, choices
 
     def dispatch(t, point, stage):
         nearby, options = rank(point)
         due = 45 if t.task_id % 11 == 0 else 240
         special = t.task_id % 17 == 0
         valid = [c for c in options if c[1] <= due]
+        # 离驻点最近 / 只看新增路程 / 对当前负载加凸惩罚。候选排序不能使用后续异常。
+        def score(c):
+            km, eta, name, rider = c
+            if strategy == "near":
+                return 3 * distance((rider.x,rider.y), point)
+            if strategy == "guard":
+                # 短时限单即使零新增路程也需要停留 4.5 分钟。耗尽这项能力时加一次停留代价。
+                before = eta - 3*km - 4.5
+                lost = before + 4.5 <= 45 and (eta + 4.5 > 45 or len(rider.route)+1 == capacity)
+                return 3*km + 4.5*(due>45 and lost)
+            penalty = 4.5*(len(rider.route)/capacity)**2 if strategy=="reserve" else 0
+            return 3*km + penalty
+
+        valid.sort(key=lambda c:(score(c), c[1], c[2]))
+        if evidence is not None:
+            for j,c in enumerate(valid,1):
+                rider = c[3]
+                evidence.append(dict(strategy=strategy,task_id=t.task_id,stage=stage,rank=j,
+                    rider=c[2],load=len(rider.route),home_km=distance((rider.x,rider.y),point),
+                    extra_km=c[0],eta=c[1],slack=due-c[1],score=score(c)))
         if t.high_value:
             boundary = "B1"
         elif not valid or valid[0][1] > due - 5:

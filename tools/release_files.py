@@ -14,6 +14,8 @@ INPUTS = (
     "README.md", "requirements.txt", "reviews/2026-12-16/dispatch_demo.py",
     "prototype/agent_flow.py", "prototype/dispatch_replay.py",
     "sim/baseline.py", "sim/tasks.py", "sim/logspec.py", "sim/metrics.py", "sim/params.py",
+    "tools/authorization.py", "tools/queue_study.py", "tools/spatial_study.py",
+    "tools/test_studies.py", "tools/study_tables.py", "docs/授权与队列实验.md",
     "tools/audit_controls.py", "tools/build_paper.py", "tools/gen_log_examples.py",
     "tools/gen_param_table.py", "tools/make_figures.py", "tools/package_submission.py",
     "tools/paired_trials.py", "tools/reproduce.py", "tools/release_files.py",
@@ -29,11 +31,16 @@ PRODUCTS = (
     "logs/current.csv", "logs/reshaped.csv", "logs/control_matches.csv", "logs/dispositions.csv",
     "logs/weather.csv", "logs/circuit_2.csv", "logs/circuit_3.csv", "logs/confirmation_policy.csv",
     "logs/dispatch.csv", "logs/dispatch_inputs.csv", "logs/paired_trials.csv",
+    "logs/routing_main.csv", "logs/routing_trials.csv", "logs/queue_events.csv",
+    "logs/queue_grid.csv", "logs/queue_trials.csv", "logs/spatial_decisions.csv",
+    "logs/spatial_scores.csv", "logs/spatial_trials.csv",
+    "output/routing.json", "output/queue.json", "output/spatial.json",
     "output/audit_controls.json", "output/dispatch.json", "output/dispatch_demo.json",
     "output/metrics.json", "output/paired_trials.json", "output/sensitivity.json",
 )
 PAPER = (
     "paper/sfcompetition.cls", "paper/main.pdf", "paper/figures/fig1_decision_chain.pdf",
+    "paper/figures/risk.pdf", "paper/figures/queue.pdf",
     "paper/figures/fig2_metrics.pdf", "paper/figures/timeline.pdf",
 )
 FILES = tuple(sorted(INPUTS + PRODUCTS + PAPER))

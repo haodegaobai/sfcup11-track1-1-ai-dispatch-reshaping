@@ -37,10 +37,11 @@ def main():
 def run(work, skip_paper):
     jobs = ["sim/params.py", "tools/run_all.py", "tools/sensitivity.py",
             "tools/audit_controls.py", "tools/paired_trials.py", "prototype/dispatch_replay.py",
+            "tools/authorization.py", "tools/queue_study.py", "tools/spatial_study.py",
             "tools/gen_param_table.py", "tools/gen_log_examples.py"]
     if not skip_paper:
         jobs += ["tools/make_figures.py", "tools/build_paper.py"]
-    jobs += ["tools/test_audit.py", "tools/test_revision.py", "tools/test_delivery.py"]
+    jobs += ["tools/test_audit.py", "tools/test_revision.py", "tools/test_delivery.py", "tools/test_studies.py"]
     for job in jobs:
         print("\n>>>", job, flush=True)
         subprocess.run([sys.executable, job], cwd=work, env=dict(os.environ, PYTHONUTF8="1"), check=True)

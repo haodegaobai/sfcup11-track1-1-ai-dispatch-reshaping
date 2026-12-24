@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pymupdf
+import study_tables
 
 ROOT = Path(__file__).resolve().parents[1]
 PAPER = ROOT / "paper"
@@ -205,6 +206,7 @@ def check_tex_numbers():
         if (r["confirmation"] != "rejected" or r["decision"] != "held" or
                 r["feasible_count"] != "1" or any(t not in tex for t in facts)):
             problems.append("空间挂起原因或容量对照与论文不符")
+    problems.extend(study_tables.verify(tex))
     return problems
 
 
@@ -218,7 +220,8 @@ def inspect_pdf(path):
     refs = next((i for i, t in enumerate(pages) if t.startswith("参考文献")), None)
     if refs is None or refs < 2 or refs - 1 > 20:
         raise ValueError("参考文献未另页或正文与附录超过 20 页")
-    for phrase in ("337组由未变慢转为变慢", "任务957仅剩R098", "配对种子与跨样本复核"):
+    for phrase in ("337组由未变慢转为变慢", "任务957仅剩R098", "配对种子与跨样本复核",
+                   "共享调度员时的授权选择", "先验证可行性", "引擎优先"):
         if phrase not in "".join(pages):
             raise ValueError("不是当前修订稿，缺少正文证据: " + phrase)
     return len(pages), refs - 1
