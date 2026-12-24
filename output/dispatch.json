@@ -2,6 +2,11 @@
   "n": 1000,
   "assigned": 991,
   "held": 9,
+  "events": 1038,
+  "held_reasons": {
+    "deadline": 8,
+    "rejected_no_alternative": 1
+  },
   "capacity": 12,
   "max_load": 12,
   "replans": 38,
@@ -11,5 +16,24 @@
     "B2": 22,
     "B4": 58,
     "B6": 37
+  },
+  "capacity_one": {
+    "n": 1000,
+    "assigned": 100,
+    "held": 900,
+    "events": 1005,
+    "held_reasons": {
+      "at_capacity": 900
+    },
+    "capacity": 1,
+    "max_load": 1,
+    "replans": 5,
+    "boundaries": {
+      "B0": 96,
+      "B1": 2,
+      "B2": 899,
+      "B4": 5,
+      "B6": 3
+    }
   }
 }

@@ -5,6 +5,8 @@ import math
 import random
 import sys
 from dataclasses import dataclass, field
+from collections import Counter
+from types import MappingProxyType
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,30 +27,78 @@ def distance(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
+@dataclass(frozen=True)
+class Order:
+    task: tasks.Task
+    origin: tuple
+    destination: tuple | None
+
+
+@dataclass(frozen=True)
+class Scenario:
+    orders: tuple
+    draws: MappingProxyType
+
+
+def make_scenario(batch, seed=params.SEED):
+    """在任何容量分配之前生成所有初址和潜在改址。原始顺序保留基准坐标。"""
+    batch = tasks.require_batch(batch)
+    pos = random.Random(f"geo:{seed}")
+
+    def point():
+        return pos.random() * 10, pos.random() * 10
+
+    orders = tuple(Order(t, point(), point() if t.type == "addr_change" else None)
+                   for t in batch)
+    # 原版只在人工确认时抽签。用固定的 12 单参照运行绑定已有事件的抽签，
+    # 其他事件使用独立的任务、阶段子流。比较策略时只读，不再按事件发生次序取样。
+    human = random.Random(f"dispatch-confirm:{seed}")
+    draws = {}
+
+    def remember(key):
+        draws[key] = human.random()
+        return draws[key]
+
+    _run(orders, 12, remember)
+    for order in orders:
+        for stage in ("match", "replan"):
+            key = order.task.task_id, stage
+            if key not in draws:
+                draws[key] = random.Random(f"review:{seed}:{key[0]}:{stage}").random()
+    return Scenario(orders, MappingProxyType(draws))
+
+
 def simulate(batch, capacity=12, seed=params.SEED):
-    """合成半日一轮，按最小新增路程排序。存量路线只做尾插，撤销后重算距离。"""
     if type(capacity) is not int or capacity < 0:
         raise ValueError("容量应为非负整数")
-    pos = random.Random(f"geo:{seed}")
-    human = random.Random(f"dispatch-confirm:{seed}")
+    scenario = batch if isinstance(batch, Scenario) else make_scenario(batch, seed)
+    tasks.require_batch(o.task for o in scenario.orders)
+    return _run(scenario.orders, capacity, scenario.draws.__getitem__)
+
+
+def _run(orders, capacity, draw):
     fleet = [Courier(f"R{i:03d}", i % 10 + 0.5, i // 10 + 0.5) for i in range(100)]
     trace, assigned = [], {}
 
     def rank(point):
+        nearby = 0
         choices = []
         for rider in fleet:
             home = rider.x, rider.y
-            if len(rider.route) >= capacity or distance(home, point) > 1.5:
+            if distance(home, point) > 1.5:
+                continue
+            nearby += 1
+            if len(rider.route) >= capacity:
                 continue
             stops = [home] + [x[1] for x in rider.route] + [point]
             extra = distance(stops[-2], point)
             km = sum(distance(a,b) for a,b in zip(stops, stops[1:]))
             eta = km * 3 + (len(stops) - 1) * 4.5
             choices.append((extra, eta, rider.name, rider))
-        return sorted(choices, key=lambda c: (c[0], c[1], c[2]))
+        return nearby, sorted(choices, key=lambda c: (c[0], c[1], c[2]))
 
     def dispatch(t, point, stage):
-        options = rank(point)
+        nearby, options = rank(point)
         due = 45 if t.task_id % 11 == 0 else 240
         special = t.task_id % 17 == 0
         valid = [c for c in options if c[1] <= due]
@@ -64,14 +114,21 @@ def simulate(batch, capacity=12, seed=params.SEED):
             boundary = "B0"
         chosen = None
         decision = "held"
-        if valid:
+        reason, confirmation = "", "not_required"
+        if not valid:
+            reason = "outside_radius" if not nearby else "at_capacity" if not options else "deadline"
+            confirmation = "no_candidate"
+        else:
             if boundary == "B0":
                 choice, decision = valid[0], "auto"
-            elif human.random() < params.get("ai_accept_rate"):
+            elif draw((t.task_id, stage)) < params.get("ai_accept_rate"):
+                confirmation = "accepted"
                 choice, decision = valid[0], "confirmed"
             elif len(valid) >= 2:
+                confirmation = "rejected"
                 choice, decision = valid[1], "takeover"
             else:
+                confirmation, reason = "rejected", "rejected_no_alternative"
                 choice = None
             if choice:
                 chosen = choice[3]
@@ -81,22 +138,29 @@ def simulate(batch, capacity=12, seed=params.SEED):
                 assigned[t.task_id] = chosen
         trace.append(dict(task_id=t.task_id, stage=stage, x=round(point[0], 4), y=round(point[1], 4),
                           due_min=due, special=special, boundary=boundary, decision=decision,
+                          radius_count=nearby, capacity_count=len(options), feasible_count=len(valid),
+                          confirmation=confirmation, held_reason=reason,
                           candidates=" ".join(c[2] for c in valid[:3]),
                           rider=chosen.name if chosen else "", load=len(chosen.route) if chosen else "",
                           eta_min=round(choice[1], 3) if chosen else "",
                           extra_km=round(choice[0], 4) if chosen else ""))
-    for t in batch:
-        dispatch(t, (pos.random()*10, pos.random()*10), "match")
+    for order in orders:
+        t = order.task
+        dispatch(t, order.origin, "match")
         if t.type == "addr_change" and t.task_id in assigned:
             old = assigned.pop(t.task_id)
             previous = old.route.pop()
             if previous[0] != t.task_id:
                 raise ValueError("原指派撤销失败")
-            dispatch(t, (pos.random()*10, pos.random()*10), "replan")
+            dispatch(t, order.destination, "replan")
             trace[-1]["revoked"] = old.name
     if len(assigned) != sum(len(c.route) for c in fleet):
         raise ValueError("负载不守恒")
-    return trace, dict(n=len(batch), assigned=len(assigned), held=len(batch)-len(assigned),
+    reasons = Counter(r["held_reason"] for r in trace if r["decision"] == "held")
+    if sum(reasons.values()) != len(orders) - len(assigned):
+        raise ValueError("未获派数量与原因汇总不符")
+    return trace, dict(n=len(orders), assigned=len(assigned), held=len(orders)-len(assigned),
+                       events=len(trace), held_reasons=dict(reasons),
                        capacity=capacity, max_load=max(len(c.route) for c in fleet),
                        replans=sum(r["stage"] == "replan" for r in trace),
                        boundaries={b:sum(r["boundary"] == b for r in trace)
@@ -104,9 +168,19 @@ def simulate(batch, capacity=12, seed=params.SEED):
 
 
 if __name__ == "__main__":
-    records, summary = simulate(tasks.generate())
+    scenario = make_scenario(tasks.generate())
+    records, summary = simulate(scenario)
+    _, one = simulate(scenario, capacity=1)
+    summary["capacity_one"] = one
     (ROOT / "logs").mkdir(exist_ok=True)
     (ROOT / "output").mkdir(exist_ok=True)
+    with (ROOT / "logs/dispatch_inputs.csv").open("w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        writer.writerow(["task_id","type","high_value","x","y","new_x","new_y","match_draw","replan_draw"])
+        for o in scenario.orders:
+            tid = o.task.task_id
+            writer.writerow([tid, o.task.type, o.task.high_value, *o.origin, *(o.destination or ("", "")),
+                             scenario.draws[tid, "match"], scenario.draws[tid, "replan"]])
     with (ROOT / "logs/dispatch.csv").open("w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=[*records[0], "revoked"])
         w.writeheader()

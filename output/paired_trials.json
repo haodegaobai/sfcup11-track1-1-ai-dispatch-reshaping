@@ -1,4 +1,18 @@
 {
+  "transitions": {
+    "legacy": {
+      "neither": 616,
+      "became_slower": 337,
+      "ceased_slower": 0,
+      "both": 47
+    },
+    "split": {
+      "neither": 626,
+      "became_slower": 329,
+      "ceased_slower": 0,
+      "both": 45
+    }
+  },
   "legacy_early": {
     "n": 1000,
     "baseline": 7.31,

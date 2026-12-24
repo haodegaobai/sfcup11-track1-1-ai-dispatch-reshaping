@@ -20,6 +20,7 @@ def match_cost(rows):
 
 
 def evaluate(tasks, cost, seed, accuracy, stream):
+    tasks = T.require_batch(tasks)
     rows = agent_flow.simulate(tasks, seed=seed, stream=stream, overrides={"ai_accuracy": accuracy})
     den = sum(M.eligible_match(r) for r in rows)
     fallback = sum(r["is_fallback"] for r in rows)
@@ -29,6 +30,7 @@ def evaluate(tasks, cost, seed, accuracy, stream):
 
 
 def compare(tasks, seed, engine_seed=PP.SEED, stream="legacy"):
+    tasks = T.require_batch(tasks)
     late, current_late = delayed(tasks)
     for rule, new, cur in (("early", tasks, tasks), ("late", late, current_late)):
         cost = match_cost(baseline.simulate(cur, seed=engine_seed))
@@ -48,6 +50,7 @@ def multiseed(n=1000):
 
 def authorize(tasks):
     """只把原来合资格的常规单改为人工确认，计时与 B1 路径相同，保持抽签位置。"""
+    tasks = T.require_batch(tasks)
     rows = agent_flow.simulate(tasks)
     first = {r["task_id"]: r for r in rows if r["stage"] == "match"}
     draws = random.Random(PP.SEED + 4)
@@ -71,12 +74,33 @@ def write(name, data):
         writer.writerows(data)
 
 
+def transitions(trials):
+    """按完整种子组合配对。返回两方向变化和两个对角单元格，拒绝缺对及重复行。"""
+    grouped = {}
+    for r in trials:
+        key = tuple(r[k] for k in ("stream", "task_seed", "engine_seed", "decision_seed"))
+        pair = grouped.setdefault(key, {})
+        if r["rule"] not in ("early", "late") or r["rule"] in pair:
+            raise ValueError(f"标签组错误或重复: {key}")
+        if type(r["slower"]) is not bool or r["slower"] != (r["cumulative"] > r["baseline"] + 1e-10):
+            raise ValueError(f"较慢标记与累计用时不符: {key}")
+        pair[r["rule"]] = r["slower"]
+    summary = {}
+    for key, pair in grouped.items():
+        if len(pair) != 2:
+            raise ValueError(f"缺少配对行: {key}")
+        cells = summary.setdefault(key[0], dict(neither=0, became_slower=0, ceased_slower=0, both=0))
+        cell = (("neither", "became_slower"), ("ceased_slower", "both"))[pair["early"]][pair["late"]]
+        cells[cell] += 1
+    return summary
+
+
 def main():
     (ROOT / "logs").mkdir(exist_ok=True)
     (ROOT / "output").mkdir(exist_ok=True)
     trials = list(multiseed())
     write("paired_trials.csv", trials)
-    summary = {}
+    summary = {"transitions": transitions(trials)}
     for st in ("legacy", "split"):
         for rule in ("early", "late"):
             items = [r for r in trials if r["stream"] == st and r["rule"] == rule]

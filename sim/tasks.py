@@ -20,6 +20,19 @@ class Task:
         return self.type != "normal"
 
 
+def require_batch(batch):
+    """公开的成对试验和空间演示要求一个非空、无重复编号的任务序列。"""
+    batch = tuple(batch)
+    if not batch:
+        raise ValueError("任务批次不能为空")
+    seen = set()
+    for t in batch:
+        if type(t.task_id) is not int or t.task_id <= 0 or t.task_id in seen:
+            raise ValueError(f"任务编号须为唯一正整数: {t.task_id}")
+        seen.add(t.task_id)
+    return batch
+
+
 def generate(n: int = PP.N_TASKS, seed: int = PP.SEED,
              inject: int = PP.HIGH_VALUE_INJECT) -> list[Task]:
     """按 §四 的发生率逐单抽签；再固定注入 inject 单高价值件保证闭环可验证。

@@ -17,6 +17,10 @@
 
 主种子首次匹配缩短 79.2%，计回退后缩短 8.4%，尾部处理时间增加。10% 是团队容忍上限。若派后异常标签延迟可见，主种子累计匹配由现状 6.930 秒变为重塑 7.220 秒。固定样本更换 1,000 个决策种子，较慢次数由 47 增至 384，延迟组重塑均值仍为 6.771 秒。结果随信息条件与随机序列变化。
 
+按相同种子配对，固定样本中有 **337/1000** 组在推迟标签后由未变慢转为变慢，反向 0 组。更换样本时相应为 329 组和 0 组。只比较首次匹配及回退，不推断全程派送用时。
+
+独立空间演示固定初址、潜在改址和各事件的确认抽签。容量 12 时最终 991 单获派、9 单挂起。其中 8 单未通过时限筛选，任务 957 的唯一可行候选 R098 遭否决。容量 1 时获派 100 单。空间决策不计入主表。
+
 ## 运行
 
 在项目根目录执行。主表仅依赖 pandas。完整流程在 Windows、Python 3.12 下复验，使用仿宋和 Times New Roman。排版需要 Tectonic 或 XeLaTeX，初次编译可能下载宏包。
@@ -26,7 +30,13 @@ python -m pip install -r requirements.txt
 python tools/reproduce.py
 ~~~
 
-已有 PDF 时可用 python tools/reproduce.py --skip-paper 跳过制图和编译。只复算主表用 python tools/run_all.py。生成交付压缩包用 python tools/package_submission.py。独立复现包中同样提供这些命令。
+打包执行 python tools/package_submission.py。此命令只接受完整复跑留下的构建清单。复跑在只复制登记源文件的临时目录进行，重新生成 CSV、JSON、图表和论文。32 项测试通过后才写入 delivery/build.json。打包前任何登记文件发生变化都需要重新完整复跑。交付 ZIP 内有 60 份文件和一份内置清单。
+
+### 三种核查
+
+- **核对原包**　从仓库 delivery/sfcup11-all.zip 下载复现包，在仓库或刚解压的目录先执行 python tools/package_submission.py --verify。比较各文件与原发布时的 SHA-256。刚解压时使用根目录的 manifest.json。若已在本地打包，优先核对 delivery/ 下新生成的 ZIP 及清单。
+- **数值复跑**　python tools/reproduce.py --skip-paper 重新计算数值、核对论文源码并执行测试，不更新完整构建清单。只生成主表用 python tools/run_all.py。
+- **论文重建**　完整流程会检查 A4、首页概括、摘要、参考文献位置、正文页数、对照结果和日志处置。制图和排版受依赖版本、字体、引擎及 PDF 元数据影响。不同环境重建需另核对图、逐页文字和分页，不能仅依赖 PDF 哈希判断内容是否相同。构建环境见清单 environment。
 
 ## 核对顺序
 
@@ -37,7 +47,7 @@ python tools/reproduce.py
 
 ## 版本说明
 
-本版由 9b511ec 与 2061fe7 合并修订。以同一提交的 paper/main.pdf、源码、日志和 delivery/sfcup11-all.zip 为准。仓库中 docs/踩坑日志.md 第 1–16 条记录历史，旧验收 Word、reviews/ 下的历史论文及三审包对应各自的旧提交。历史发布标签 paper-20261217 与本稿无关。独立复现包仅保留本次运行所需材料。
+本版按 f48c1932 的工程审计继续修订。以同一提交的 paper/main.pdf、源码、日志和 delivery/sfcup11-all.zip 为准。仓库中 docs/踩坑日志.md 第 1–17 条记录历史，旧验收 Word、reviews/ 下的历史论文及三审包对应各自的旧提交。历史发布标签 paper-20261217 与本稿无关。独立复现包仅保留本次运行所需材料。
 
 [官方题面及参数附件](https://sfcup.szu.edu.cn/info/1019/2131.htm) · [官方问答](https://sfcup.szu.edu.cn/csrk/cjwt.htm)
 
