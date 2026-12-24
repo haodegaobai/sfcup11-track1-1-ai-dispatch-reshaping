@@ -1,0 +1,4 @@
+全部 60 项与发布清单一致
+paper/main.pdf rejected; existing archive unchanged
+logs/dispatch.csv rejected; existing archive unchanged
+logs/paired_trials.csv rejected; existing archive unchanged

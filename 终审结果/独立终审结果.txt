@@ -1,0 +1,6 @@
+PRIMARY 15 15 []
+legacy Counter({(False, False): 616, (False, True): 337, (True, True): 47})
+split Counter({(False, False): 626, (False, True): 329, (True, True): 45})
+SPATIAL 1038 active 991 Counter({'deadline': 8, 'rejected_no_alternative': 1})
+PACKAGE 60
+PAGES 11 [11] {(595, 842)}
