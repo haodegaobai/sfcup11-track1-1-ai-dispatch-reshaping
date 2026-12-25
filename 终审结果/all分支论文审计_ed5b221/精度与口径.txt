@@ -1,0 +1,13 @@
+current 610 610 610.00 610.00 1.21675 1.217
+assist 107.5 109 107.515 107.52 0.82875 0.829
+direct 270.0 281.5 270.115 270.12 0.9275 0.928
+first 87.0 91.5 87.045 87.05 0.580625 0.581
+十进制半入不符 [('523', '5', '107.51', '107.51499999999999'), ('524', '5', '270.11', '270.1149999999999'), ('524', '7', '0.927', '0.9275'), ('548', '4', '106.23', '106.23499999999991'), ('525', '5', '87.04', '87.04499999999996')]
+撤销主体 [('trigger', 'system'), ('ranked', 'agent'), ('assigned', 'agent'), ('address_changed', 'customer'), ('assignment_revoked', 'system'), ('confirmation_requested', 'agent'), ('confirmed', 'dispatcher'), ('assigned', 'dispatcher'), ('closed', 'system')]
+按到达主样本 {'n': 1000, 'hits': 507, 'baseline': 6.93, 'direct': 7.22, 'direct_den': 998, 'direct_fallback': 76, 'direct_over': False, 'direct_slower': True, 'first': 5.6805, 'first_den': 491, 'first_fallback': 39, 'first_over': False, 'first_slower': False}
+按到达组 937
+回退超限率10%下的整数预算 91 99 49
+主样本任务分型
+Counter({'normal': 920, 'addr_change': 38, 'no_answer': 23, 'reject': 19})
+legacy Counter({('False', 'False'): 616, ('False', 'True'): 337, ('True', 'True'): 47})
+split Counter({('False', 'False'): 626, ('False', 'True'): 329, ('True', 'True'): 45})
