@@ -1,5 +1,6 @@
 """延迟标签下的配对策略试验。逐单共享随机数，独立检验配对日志。"""
 import csv
+from decimal import Decimal
 from dataclasses import dataclass
 import json
 from math import fsum, floor
@@ -45,8 +46,11 @@ def costs(x):
 
 def percentile(data, q):
     values = sorted(data)
-    i = q * (len(values)-1)
-    return values[int(i)] + (i-int(i)) * (values[min(int(i)+1, len(values)-1)]-values[int(i)])
+    if not values or not 0 <= q <= 1:
+        raise ValueError("分位数要求非空样本和 0 至 1 的位置")
+    i = Decimal(str(q))*(len(values)-1)
+    lo,hi = (Decimal(str(values[k])) for k in (int(i),min(int(i)+1,len(values)-1)))
+    return float(lo+(i-int(i))*(hi-lo))
 
 
 def trial(batch):
@@ -87,7 +91,11 @@ def risk(n, budget, p):
         raise ValueError("无自主分母")
     slower = fsum(prob * tail(n,1-p,budget-h)
                   for h,prob in enumerate((a*a, 2*a*(1-a), (1-a)**2)))
-    return dict(p=p, slower=slower, over=tail(n,1-p,floor(CAP*n)))
+    cap = floor(CAP*n)
+    # 给定 H=h，并集等价于 F > min(b-h,cap)，即便两事件不嵌套也成立。
+    union = fsum(prob*tail(n,1-p,min(budget-h,cap))
+                 for h,prob in enumerate((a*a, 2*a*(1-a), (1-a)**2)))
+    return dict(p=p, slower=slower, over=tail(n,1-p,cap), union=union)
 
 
 def theory(rec):
@@ -104,9 +112,10 @@ def theory(rec):
     for key,den,cost in (("direct",n,cd), ("first",m,cr)):
         budget = floor((base-cost)/TAKE)
         grid = [risk(den,budget,k/1000) for k in range(900,971)]
-        ok = [r["p"] for r in grid if max(r["slower"],r["over"]) <= .05]
+        ok = [r["p"] for r in grid if r["union"] <= .05]
         out[key] = dict(n=den, fixed=cost, budget=budget, grid=grid,
-                        first_pass=min(ok) if ok else None)
+                        first_pass=min(ok) if ok else None,
+                        first_union=next((r["union"] for r in grid if r["p"] in ok),None))
     for ph in (.945,.97):
         pm = (.945*n-ph*h)/m
         out["examples"].append(dict(ph=ph, pm=pm,
@@ -129,17 +138,23 @@ def aggregate(rows):
 def main():
     sample = cases()
     main_row = trial(sample)
+    online = cases(chronological=True)
+    online_row = trial(online)
     detail = []
-    for x in sample:
+    for x,y in zip(sample,online,strict=True):
         b,d,r = costs(x)
         high = x.task.high_value
         detail.append(dict(task_id=x.task.task_id, high=high, hit=x.hit if not high else "",
                            fallback_direct=x.failed and not high, fallback_first=x.failed and not (high or x.hit),
-                           veto=x.veto and high, baseline=b, direct=d, first=r))
+                           veto=x.veto and high, baseline=b, direct=d, first=r,
+                           online_hit=y.hit if not high else "", online_first=costs(y)[2],
+                           online_fallback=y.failed and not (high or y.hit)))
     write("routing_main.csv",detail)
     for k in ("direct","first"):
         for q in (95,99):
             main_row[f"{k}_p{q}"] = percentile([r[k] for r in detail],q/100)
+    for q in (95,99):
+        online_row[f"first_p{q}"] = percentile([r["online_first"] for r in detail],q/100)
     with (ROOT/"logs/paired_trials.csv").open(encoding="utf-8-sig",newline="") as f:
         paired = [r for r in csv.DictReader(f) if r["stream"]=="split" and r["rule"]=="late"]
     if len(paired) != 1000:
@@ -157,7 +172,9 @@ def main():
                          chronological_first=other["first"], chronological_slower=other["first_slower"],
                          chronological_fallback=other["first_fallback"], chronological_over=other["first_over"]))
     write("routing_trials.csv",rows)
-    result = dict(main=main_row, trials=aggregate(rows), chronological=aggregate(chronological),
+    result = dict(main=main_row, online_main=online_row,
+                  changed_batches=sum(x["first_fallback"]!=x["chronological_fallback"] for x in rows),
+                  trials=aggregate(rows), chronological=aggregate(chronological),
                   theory=theory(main_row))
     (ROOT/"output/routing.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8",newline="\n")
     print(main_row, result["trials"],result["chronological"])

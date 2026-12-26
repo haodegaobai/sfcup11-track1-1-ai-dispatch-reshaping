@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+from decimal import Decimal, localcontext, ROUND_HALF_UP
 import sys
 from pathlib import Path
 
@@ -60,7 +61,13 @@ def excerpt_table(rows: list[dict], flow: str, limit: int = 6) -> list[str]:
 
 
 def display(value, fmt=""):
-    return "不适用" if value is None else format(value, fmt)
+    if value is None:
+        return "不适用"
+    if fmt and isinstance(value,(float,int)) and not isinstance(value,bool):
+        with localcontext() as ctx:
+            ctx.rounding = ROUND_HALF_UP
+            return format(Decimal(str(value)),fmt)
+    return format(value,fmt)
 
 
 def change(drop):
@@ -112,6 +119,13 @@ def main() -> None:
     a(f"- 样本构成：常规 {gen['normal']}｜改址 {gen['addr_change']}｜无人接 {gen['no_answer']}｜"
       f"拒收 {gen['reject']}｜异常合计 {gen['anomaly']}（{display(gen['anomaly_rate'], '.1%')}）｜"
       f"高价值 {gen['high_value']}（其中注入 {gen['high_value_injected']}）")
+    a("")
+    a("CSV 表头占第 1 行。下表行号为首末跨度，匹配与异常交错，须先按下列条件筛选。")
+    a("")
+    a("- 首次匹配筛选 `stage=match`，异常筛选 `stage=anomaly`，分别取 `t_done - t_trigger` 的均值。")
+    a("- 累计匹配在每条匹配行加 `fallback_handling_sec`。确认否决后的接管已含在原行。")
+    a("- 人工介入筛选 `owner` 为 `human`、`agent+human_confirm`、`human_takeover` 或 `fallback_takeover`，对 `task_id` 去重。")
+    a("- 主表回退分母只取重塑匹配中合资格常规自主任务（含 B5 事后回退，排除 B6 首次匹配），分子筛选 `is_fallback=True`。")
     a("")
     a("| 指标 | 官方公式 | 现状流程（团队模拟） | 重塑后（原型日志） | 变化 | 数据来源与日志位置 |")
     a("|---|---|---|---|---|---|")

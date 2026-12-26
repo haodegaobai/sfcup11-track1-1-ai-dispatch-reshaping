@@ -63,7 +63,7 @@ def check_tex_numbers():
     data = json.loads((ROOT / "output/metrics.json").read_text("utf-8"))
     cur, new, imp = (data[k] for k in ("current", "reshaped", "improvement"))
     def delta(key):
-        return "$" + f"{-imp[key]:.1f}" + r"\%$"
+        return "$" + study_tables.number(-imp[key],1) + r"\%$"
 
     rows = {}
     for label, key, drop, scale in (
@@ -71,11 +71,11 @@ def check_tex_numbers():
         ("平均决策周期·异常（秒/件）", "avg_cycle_anomaly_sec", "cycle_anomaly_drop_pct", 1),
         (r"人工介入率（\%）", "intervention_rate", "intervention_drop_pct", 100),
     ):
-        rows[label] = [f"{cur[key]*scale:.2f}", f"{new[key]*scale:.2f}", delta(drop)]
-    rows[r"回退率（\%）"] = ["不适用", f"{100*new['fallback_rate']:.2f}",
+        rows[label] = [study_tables.number(cur[key]*scale,2), study_tables.number(new[key]*scale,2), delta(drop)]
+    rows[r"回退率（\%）"] = ["不适用", study_tables.number(100*new['fallback_rate'],2),
                           f"上限 {100*params.get('metric_fallback_cap'):.0f}\\%"]
     extra = {
-        "累计匹配（秒/单）": [f"{cur['match_recovery_sec']:.3f}", f"{new['match_recovery_sec']:.3f}", delta("match_recovery_drop_pct")],
+        "累计匹配（秒/单）": [study_tables.number(cur['match_recovery_sec'],3), study_tables.number(new['match_recovery_sec'],3), delta("match_recovery_drop_pct")],
         "累计匹配 P95（秒）": [str(cur["p95_match_recovery_sec"]), str(new["p95_match_recovery_sec"]), "---"],
         "异常周期 P95（秒）": [str(cur["p95_cycle_anomaly_sec"]), str(new["p95_cycle_anomaly_sec"]), "---"],
     }
@@ -109,7 +109,7 @@ def check_tex_numbers():
     paired, control, scene = load("paired_trials"), load("audit_controls"), load("dispatch")
     ms = load("sensitivity")["E_multiseed"]
     expected = [[f"{r['accuracy']:.0%}".replace("%",r"\%"), f"{r['fallback']}/{r['den']}",
-                 f"{r['cumulative']:.3f}", str(v['exceed']), str(v['slower']), str(v['slower_passing'])]
+                 study_tables.number(r['cumulative'],3), str(v['exceed']), str(v['slower']), str(v['slower_passing'])]
                 for r, v in zip(paired["grid"], ms, strict=True) if r["accuracy"] == v["accuracy"]]
     if table_rows("输入准确率 & 主种子回退") != expected:
         problems.append("四档回退与多种子表不符")
@@ -117,7 +117,7 @@ def check_tex_numbers():
     for key, label in zip(("legacy_early","legacy_late","split_early","split_late"),
                           ("固定，提前","固定，延迟","更换，提前","更换，延迟")):
         r = paired[key]
-        comparisons.append([label, f"{r['baseline']:.3f}", f"{r['mean']:.3f}", str(r["slower"]),
+        comparisons.append([label, study_tables.number(r['baseline'],3), study_tables.number(r['mean'],3), str(r["slower"]),
                             str(r["slower_passing"]), str(r["exceed"])])
     if table_rows("任务与标签 & 现状") != comparisons:
         problems.append("配对试验表与结果不符")
@@ -221,7 +221,7 @@ def inspect_pdf(path):
     if refs is None or refs < 2 or refs - 1 > 20:
         raise ValueError("参考文献未另页或正文与附录超过 20 页")
     for phrase in ("337组由未变慢转为变慢", "任务957仅剩R098", "配对种子与跨样本复核",
-                   "共享调度员时的授权选择", "先验证可行性", "引擎优先"):
+                   "共享调度员时的授权选择", "先验证可行性", "引擎优先", "并集风险分别为", "未完成的审批"):
         if phrase not in "".join(pages):
             raise ValueError("不是当前修订稿，缺少正文证据: " + phrase)
     return len(pages), refs - 1

@@ -68,17 +68,17 @@ def make_scenario(batch, seed=params.SEED):
     return Scenario(orders, MappingProxyType(draws))
 
 
-def simulate(batch, capacity=12, seed=params.SEED, *, strategy="extra", evidence=None):
+def simulate(batch, capacity=12, seed=params.SEED, *, strategy="extra", evidence=None, unrounded=False):
     if strategy not in ("extra","near","reserve","guard"):
         raise ValueError("未知指派策略")
     if type(capacity) is not int or capacity < 0:
         raise ValueError("容量应为非负整数")
     scenario = batch if isinstance(batch, Scenario) else make_scenario(batch, seed)
     tasks.require_batch(o.task for o in scenario.orders)
-    return _run(scenario.orders, capacity, scenario.draws.__getitem__, strategy, evidence)
+    return _run(scenario.orders, capacity, scenario.draws.__getitem__, strategy, evidence, unrounded)
 
 
-def _run(orders, capacity, draw, strategy="extra", evidence=None):
+def _run(orders, capacity, draw, strategy="extra", evidence=None, unrounded=False):
     fleet = [Courier(f"R{i:03d}", i % 10 + 0.5, i // 10 + 0.5) for i in range(100)]
     trace, assigned = [], {}
 
@@ -164,8 +164,8 @@ def _run(orders, capacity, draw, strategy="extra", evidence=None):
                           confirmation=confirmation, held_reason=reason,
                           candidates=" ".join(c[2] for c in valid[:3]),
                           rider=chosen.name if chosen else "", load=len(chosen.route) if chosen else "",
-                          eta_min=round(choice[1], 3) if chosen else "",
-                          extra_km=round(choice[0], 4) if chosen else ""))
+                          eta_min=(choice[1] if unrounded else round(choice[1], 3)) if chosen else "",
+                          extra_km=(choice[0] if unrounded else round(choice[0], 4)) if chosen else ""))
     for order in orders:
         t = order.task
         dispatch(t, order.origin, "match")

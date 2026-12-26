@@ -96,7 +96,7 @@ def sample_pdf(count):
             doc[index].insert_text((65,80), label, fontname="china-s")
         if count == 11:
             for i, text in enumerate(("337组由未变慢转为变慢", "任务957仅剩R098", "配对种子与跨样本复核",
-                                      "共享调度员时的授权选择", "先验证可行性", "引擎优先"), 2):
+                                      "共享调度员时的授权选择", "先验证可行性", "引擎优先", "并集风险分别为", "未完成的审批"), 2):
                 doc[i].insert_text((65,80), text, fontname="china-s")
         return doc.tobytes()
 

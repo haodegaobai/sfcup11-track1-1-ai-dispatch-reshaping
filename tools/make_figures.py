@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import json
+from study_tables import number
 import sys
 from pathlib import Path
 
@@ -98,13 +99,13 @@ def figure1() -> None:
     ax.text(1.5, 95.2,
             "订单到达 \u2192 地址校验 \u2192 候选生成 \u2192 派单下发 \u2192 派送执行"
             "（执行环节不计决策，本图只标决策点）",
-            fontsize=6.3, va="top", color="0.30")
+            fontsize=7.45, va="top", color="0.30")
 
     # 主节点：常规订单匹配（勿用全角空格：混排字体回退会把数字叠到汉字上，踩坑 #13）
     box(ax, 25, 80.5, 50, 9.4,
         "① 所有任务都有首次匹配，按类型分流\n"
         f"决策 · 主打节点  引擎 {T_MATCH_ENGINE:g} s / 人工 {T_MATCH_MANUAL:g} s",
-        fill="0.93", lw=1.3, fs=7.4)
+        fill="0.93", lw=1.3, fs=8.15)
 
     # 五个次级决策点
     bw, gap, y2, h2 = 18.6, 1.1, 63.0, 10.4
@@ -119,7 +120,7 @@ def figure1() -> None:
     centers = []
     for i, (txt, dashed) in enumerate(nodes):
         x = 1.3 + i * (bw + gap)
-        box(ax, x, y2, bw, h2, txt, dashed=dashed, fs=6.7)
+        box(ax, x, y2, bw, h2, txt, dashed=dashed, fs=7.45)
         centers.append(x + bw / 2)
 
     # 主节点到次级节点的汇总箭头
@@ -130,7 +131,7 @@ def figure1() -> None:
 
     ax.text(1.5, 59.4,
             "②\u2013⑥ 由派送异常或订单属性触发；箭头只表示决策点归属，不表示时序。",
-            fontsize=6.3, va="top", color="0.30")
+            fontsize=7.45, va="top", color="0.30")
 
     # ------------------------------------------------ 下半：三级边界
     ax.text(1.5, 54.5, "（b）重塑后：同一批决策点落到哪一级（编号与上图对应）",
@@ -139,39 +140,39 @@ def figure1() -> None:
     cols = [
         (1.5, 30.0, "L1 自主执行\n策略负责人监督规则", "0.90"),
         (33.0, 34.0, "L2 人工确认\n调度员签字决定", "white"),
-        (68.5, 30.0, "L3 人工接管\n调度员处置，无解上报", "0.72"),
+        (68.5, 30.0, "L3 人工接管\n调度员处置，无解挂起", "0.72"),
     ]
     for x, w, head, fill in cols:
-        box(ax, x, 46.0, w, 5.6, head, fill=fill, lw=1.1, fs=7.0)
+        box(ax, x, 46.0, w, 5.6, head, fill=fill, lw=1.1, fs=7.6)
 
     # L1
     box(ax, 2.7, 35.6, 27.6, 8.2,
-        f"B0 常规自主\n① 智能体直接下发（{AI_MATCH:g} s）", fs=6.9)
+        f"B0 常规自主\n① 智能体直接下发（{AI_MATCH:g} s）", fs=7.6)
     box(ax, 2.7, 25.4, 27.6, 7.6,
-        f"B5 准确率校验未通过\n回退 \u2192 L3（{AI_TAKEOVER:g} s）", fs=6.9)
+        f"B5 准确率校验未通过\n回退 \u2192 L3（{AI_TAKEOVER:g} s）", fs=7.6)
 
     # L2
     box(ax, 34.2, 35.6, 31.6, 8.2,
-        "B1 高价值件（\u22655000 元）\n⑤ 首推 + 人工确认，禁止 L1", fs=6.9)
+        "B1 高价值件（\u22655000 元）\n⑤ 首推 + 人工确认，禁止 L1", fs=7.6)
     box(ax, 34.2, 23.2, 31.6, 9.6,
-        "B6 异常：② 改址 / ③ 无人接 / ④ 拒收\n"
-        "智能体出方案 + 人工确认\n④ 属加速：最终决定权仍在人", fs=6.5)
+        "B6 ②改址 / ③无人接 / ④拒收\n"
+        "智能体出方案 + 人工确认\n④ 属加速：最终决定权仍在人", fs=7.25)
     box(ax, 34.2, 13.6, 31.6, 6.6,
-        "B2 时效违约风险\n仅空间演示", dashed=True, fill="white", fs=6.5)
+        "B2 时效违约风险\n仅空间演示", dashed=True, fill="white", fs=7.25)
     box(ax, 34.2, 5.0, 31.6, 6.6,
-        "B4 客户特殊要求\n仅空间演示", dashed=True, fill="white", fs=6.5)
+        "B4 客户特殊要求\n仅空间演示", dashed=True, fill="white", fs=7.25)
 
     # L3
     box(ax, 69.7, 35.6, 27.6, 8.2,
-        "B3 天气全局事件 ⑥\n整段降级、整批转人工", fs=6.9)
+        "B3 天气全局事件 ⑥\n整段降级、整批转人工", fs=7.6)
     box(ax, 69.7, 25.0, 27.6, 8.0,
-        f"B5 回退接管\n人从头处理（{AI_TAKEOVER:g} s）", fs=6.9)
+        f"B5 回退接管\n人从头处理（{AI_TAKEOVER:g} s）", fs=7.6)
     box(ax, 69.7, 15.0, 27.6, 7.2,
-        "B1 / B6 确认被否决\n\u2192 接管", fs=6.9)
+        "B1 / B6 确认被否决\n\u2192 接管", fs=7.6)
 
     ax.text(1.5, 0.6,
             "虚线框 B2、B4 未纳入主计时，空间演示另有记录。B5 为回退率来源。",
-            fontsize=6.2, va="bottom", color="0.35")
+            fontsize=7.3, va="bottom", color="0.35")
 
     fig.savefig(FIG_DIR / "fig1_decision_chain.pdf", format="pdf",
                 metadata={"CreationDate": None, "ModDate": None})
@@ -289,12 +290,15 @@ def study_figures():
             rows = data[method]["grid"]
             ax.plot([100*r["p"] for r in rows],[100*r[key] for r in rows],ls,color=color,lw=1.5,label=label)
         ax.axhline(5,ls=":",color="#993b24",lw=1)
-        ax.axvline(93,ls=":",color="#777777",lw=.65)
+        ax.axvline(93,ls=":",color="#777777",lw=.8)
+        ax.text(93.08,.96,"93%",transform=ax.get_xaxis_transform(),color="#4a4d52",va="top",fontsize=8)
+        ax.text(96.9,5,"5%",ha="right",va="center",fontsize=8,color="#88321f",
+                bbox=dict(facecolor="white",edgecolor="none",pad=1))
         ax.set(xlim=(90,97),ylim=(0,100 if key=="slower" else 55),xlabel="设定通过概率（%）")
         ax.set_xticks(range(90,98))
         ax.spines[["top","right"]].set_visible(False)
         ax.grid(axis="y",lw=.35,alpha=.4)
-        ax.legend(loc="upper right",frameon=False,fontsize=7)
+        ax.legend(loc="upper right",frameon=False,fontsize=7.25)
     axes[0].set_ylabel("发生概率（%）")
     fig.subplots_adjust(left=.09,bottom=.20,top=.87,wspace=.22,right=.98)
     fig.savefig(FIG_DIR/"risk.pdf",metadata={"CreationDate":None,"ModDate":None})
@@ -309,7 +313,7 @@ def study_figures():
         ax.set_yticks(range(len(vals)),labels if key=="match" else [""]*len(vals))
         ax.invert_yaxis()
         ax.set_xlim(0,max(vals)*1.29)
-        ax.bar_label(bars,fmt="%.2f",padding=3,fontsize=7.5)
+        ax.bar_label(bars,labels=[number(v) for v in vals],padding=3,fontsize=7.5)
         ax.set_title(title,fontsize=9)
         ax.spines[["top","right","left"]].set_visible(False)
         ax.tick_params(axis="y",length=0)

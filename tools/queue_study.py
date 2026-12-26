@@ -1,5 +1,7 @@
 """按实际就绪时刻调度共享人工服务台。只观察已承诺的工作，禁止使用未来异常。"""
 import heapq
+from collections import deque
+from decimal import Decimal
 import json
 from statistics import mean
 
@@ -11,80 +13,123 @@ ANOMALY = PP.get("ai_anomaly_sec")
 OLD_ANOMALY = PP.get("cur_anomaly_manual_sec")
 
 
+def visible_wait(now, releases, waiting):
+    """仅使用进行中工作的当前阶段终点和已排队的已知工时。"""
+    pool = [max(now, t) for t in releases]
+    heapq.heapify(pool)
+    for job in waiting:
+        heapq.heapreplace(pool, pool[0]+job["service"])
+    return pool[0]-now
+
+
 def replay(batch, policy, gap=4, staff=2, lag=60, record=False):
     if (not batch or policy not in POLICIES or type(staff) is not int or staff < 1
             or gap <= 0 or lag < 0 or MANUAL < ENGINE):
         raise ValueError("批次、分流、到达间隔、员工数或延迟错误")
     if len({x.task.task_id for x in batch}) != len(batch):
         raise ValueError("重复订单")
-    # 事件只在需要服务或决定是否申请服务的时刻出堆。
-    # 同一时刻按任务号排序。每一条承诺的人工服务都不可抢占。
-    people = [(0.,j+1) for j in range(staff)]
-    pending, report, response, extra, waits = [], [], [], [], []
-    estimates = {}
+    # 真实排程。审批结束前不读取 veto，不为等待者提前绑定员工。
+    # 同时刻先揭晓/释放（按工号），再处理就绪事件（按任务号）。
+    events, report, response, extra, waits = [], [], [], [], []
+    waiting, active = deque(), {}
+    releases = [0.] * staff
+    idle = [(0., j) for j in range(staff)]
     work = auto = fallback = 0
     old = policy == "current"
-    def schedule(i, kind, born, offset):
-        heapq.heappush(pending,(born+offset,batch[i].task.task_id,i,kind,born))
+
+    def schedule(i, kind, born, offset, forecast=""):
+        heapq.heappush(events, (born+offset,1,batch[i].task.task_id,kind,i,born,forecast))
+
+    def finish(job, end):
+        i = job.pop("_index")
+        if job["stage"] == "match":
+            response.append(end-job["trigger"])
+            task = batch[i].task
+            if task.is_anomaly:
+                schedule(i,"exception",end+lag,0 if old or task.high_value else ANOMALY)
+        else:
+            extra.append(end-job["trigger"])
+        if record:
+            job.update(end=end,latency=end-job["trigger"])
+            report.append(job)
+
+    def start_job(job, worker, now):
+        active[worker] = job
+        job.update(worker=worker+1,start=now,wait=now-job["ready"])
+        waits.append(job["wait"])
+        releases[worker] = now+job["service"]
+        heapq.heappush(events,(releases[worker],0,worker))
+
     for i,x in enumerate(batch):
         at = i*gap
         if x.task.high_value:
             schedule(i,"high",at,0 if old else AI)
-        elif policy == "direct":
+        elif policy=="direct":
             schedule(i,"agent",at,AI)
         else:
             schedule(i,"check",at,ENGINE)
-    while pending:
-        ready, tid, i, kind, born = heapq.heappop(pending)
+    while events:
+        event = heapq.heappop(events)
+        if event[1]==0:
+            now,_,worker = event
+            job = active[worker]
+            if job["review"] and job["revealed"]=="":
+                job["revealed"] = now
+                job["veto"] = batch[job["_index"]].veto
+                if job["veto"]:
+                    # 只有此刻才追加接管，由原调度员连续处理。
+                    job["service"] += TAKE
+                    work += TAKE
+                    releases[worker] = now+TAKE
+                    heapq.heappush(events,(now+TAKE,0,worker))
+                    continue
+            finish(active.pop(worker),now)
+            if waiting:
+                start_job(waiting.popleft(),worker,now)
+            else:
+                heapq.heappush(idle,(now,worker))
+            continue
+        ready,_,tid,kind,i,born,forecast = event
         x = batch[i]
-        eta = max(0.,people[0][0]-ready)
-        human = 0
-        projected = ""
-        if kind == "check":
+        human,review = 0,False
+        if kind=="check":
             if x.hit:
                 action = "engine"
             else:
-                projected = eta
-                if policy == "first" or (policy in GATES and eta > GATES[policy]):
-                    estimates[tid] = eta
-                    schedule(i,"agent",born,ENGINE+AI)
+                if policy in GATES:
+                    forecast = visible_wait(ready,releases,waiting)
+                if policy=="first" or (policy in GATES and forecast>GATES[policy]):
+                    schedule(i,"agent",born,ENGINE+AI,forecast)
                     continue
-                action, human = "manual", MANUAL-ENGINE
-        elif kind == "agent":
-            if policy != "direct":
-                # 在检查时记录的预测等待只影响分流，不计入智能体处理时间。
-                projected = estimates.pop(tid)
+                action,human = "manual",MANUAL-ENGINE
+        elif kind=="agent":
             auto += 1
             fallback += x.failed
             action = "fallback" if x.failed else "autonomous"
             human = TAKE if x.failed else 0
-        elif kind == "high":
-            action = "approval" if not old else "manual_high"
-            human = MANUAL if old else CONFIRM+TAKE*x.veto
+        elif kind=="high":
+            action = "manual_high" if old else "approval"
+            review = not old
+            human = MANUAL if old else CONFIRM
         else:
             action = "exception"
-            human = OLD_ANOMALY if old else (TAKE if x.task.high_value else CONFIRM+TAKE*x.veto)
-        start, worker = ready, ""
-        if human:
-            free, worker = heapq.heappop(people)
-            start = max(ready,free)
-            heapq.heappush(people,(start+human,worker))
-            work += human
-            waits.append(start-ready)
-        end = start+human
-        if kind == "exception":
-            extra.append(end-born)
+            review = not old and not x.task.high_value
+            human = OLD_ANOMALY if old else (CONFIRM if review else TAKE)
+        job = dict(_index=i,policy=policy,task_id=tid,stage="exception" if kind=="exception" else "match",
+                   action=action,trigger=born,decision_at=born+ENGINE if forecast!="" else "",
+                   forecast=forecast,ready=ready,worker="",start=ready,wait=0,service=human,
+                   review=review,revealed="",veto="")
+        work += human
+        if not human:
+            finish(job,ready)
+        elif idle:
+            start_job(job,heapq.heappop(idle)[1],ready)
         else:
-            response.append(end-born)
-            # 只在初派完成后揭示异常，客户反馈延迟不计入异常处理时长。
-            if x.task.is_anomaly:
-                schedule(i,"exception",end+lag,0 if old or x.task.high_value else ANOMALY)
-        if record:
-            report.append(dict(policy=policy,task_id=tid,stage="exception" if kind=="exception" else "match",
-                action=action,trigger=born,forecast=projected,ready=ready,worker=worker,start=start,
-                wait=start-ready,service=human,end=end,latency=end-born))
-    if len(response)!=len(batch) or len(extra)!=sum(x.task.is_anomaly for x in batch):
+            waiting.append(job)
+    if waiting or active or len(response)!=len(batch) or len(extra)!=sum(x.task.is_anomaly for x in batch):
         raise ValueError("遗漏决策")
+    if record:
+        report.sort(key=lambda r:(r["ready"],r["task_id"]))
     return dict(policy=policy,gap=gap,staff=staff,match=mean(response),p95=percentile(response,.95),
                 p99=percentile(response,.99),exception=mean(extra) if extra else None,
                 wait=mean(waits) if waits else None,work=work/len(batch),load=work/(len(batch)*gap*staff),
@@ -95,7 +140,7 @@ def aggregate(rows):
     out = []
     for name in POLICIES:
         items = [r for r in rows if r["policy"]==name]
-        vals = {k:mean(r[k] for r in items) for k in ("match","p95","p99","work","load","autonomous")}
+        vals = {k:float(mean(Decimal(str(r[k])) for r in items)) for k in ("match","p95","p99","work","load","autonomous")}
         valid = sum(r["over"] is not None for r in items)
         breaches = sum(r["over"] is True for r in items)
         ok = (valid==len(items) and breaches<=.05*valid and vals["load"]<=.85 and vals["p95"]<=90)

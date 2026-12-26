@@ -204,12 +204,111 @@ class Study(unittest.TestCase):
         for a,b in zip(old,new,strict=True):
             self.assertEqual(b.pop("revoked_by_event"),a.pop("revoked"))
             b.pop("strategy")
+            for k,places in (("eta_min",3),("extra_km",4)):
+                if b[k]:
+                    b[k] = str(round(float(b[k]),places))
             self.assertEqual(a,b)
+
+
+    def test_hidden_approval_does_not_change_task_four(self):
+        from dataclasses import replace
+        batch = auth.cases(chronological=True)[:4]
+        for veto in (False,True):
+            batch[1] = replace(batch[1],veto=veto)
+            log = qs.replay(batch,"gate5",record=True)[1]
+            approval,decision = [next(r for r in log if r["task_id"]==k) for k in (2,4)]
+            self.assertEqual((approval["start"],approval["revealed"]),(5.5,15.5))
+            self.assertEqual((decision["decision_at"],decision["forecast"],decision["action"]),
+                             (14,1.5,"manual"))
+            self.assertEqual(decision["start"],20 if veto else 15.5)
+
+    def test_unstarted_review_does_not_leak(self):
+        # 唯一服务台在审任务 1，任务 2 排队，任务 3 在时刻 10 分流。
+        for veto in (False,True):
+            batch = [auth.Case(T.Task(i,"normal",i<3,False),False,False,veto and i==2)
+                     for i in (1,2,3)]
+            log = qs.replay(batch,"gate15",staff=1,record=True)[1]
+            self.assertEqual((log[1]["start"],log[1]["revealed"]),(11.5,21.5))
+            self.assertEqual((log[2]["decision_at"],log[2]["forecast"],log[2]["action"]),
+                             (10,11.5,"manual"))
+            self.assertEqual(log[2]["start"],96.5 if veto else 21.5)
+
+    def test_reveal_at_decision_time(self):
+        for veto in (False,True):
+            batch = [auth.Case(T.Task(i,"normal",i==1,False),False,False,veto) for i in (1,2)]
+            a,b = qs.replay(batch,"gate5",gap=9.5,staff=1,record=True)[1]
+            self.assertEqual(a["revealed"],b["decision_at"])
+            self.assertEqual(b["forecast"],75 if veto else 0)
+            self.assertEqual(b["action"],"autonomous" if veto else "manual")
+
+    def test_visible_prefix(self):
+        from dataclasses import replace
+        batch = auth.cases(chronological=True)[:140]
+        for policy in qs.GATES:
+            baseline = qs.replay(batch,policy,record=True)[1]
+            for job in baseline:
+                if not job["review"]:
+                    continue
+                i = job["task_id"]-1
+                other = list(batch)
+                other[i] = replace(batch[i],veto=not batch[i].veto)
+                new = qs.replay(other,policy,record=True)[1]
+                def prefix(log):
+                    return sorted((r["task_id"],r["forecast"],r["action"]) for r in log
+                                  if r["decision_at"]!="" and r["decision_at"]<job["revealed"])
+                self.assertEqual(prefix(new),prefix(baseline))
+
+    def test_nested_and_general_union(self):
+        t = tables.output("routing")["theory"]
+        for name,n,b,c in (("direct",998,72,99),("first",491,55,49)):
+            for f in range(n+1):
+                for h in range(3):
+                    slow,over = f+h>b,f>c
+                    self.assertEqual(slow or over,slow if name=="direct" else over)
+            for row in t[name]["grid"]:
+                self.assertAlmostEqual(row["union"],max(row["slower"],row["over"]),places=12)
+        # 非嵌套例，n=10 时超限为 F>=2，变慢为 F+H>=3。
+        r = auth.risk(10,2,.9)
+        self.assertGreater(r["union"],max(r["slower"],r["over"]))
+        self.assertAlmostEqual(r["union"],1-.9**10-10*.1*.9**9*(1-.175**2))
+
+    def test_chronological_order(self):
+        data = rows("routing_main")
+        self.assertEqual(sum(float(r["online_first"]) for r in data),5680.5)
+        self.assertEqual(sum(r["online_fallback"]=="True" for r in data),39)
+        paired = rows("routing_trials")
+        self.assertEqual(sum(r["first_fallback"]!=r["chronological_fallback"] for r in paired),937)
+        log = [r for r in rows("queue_events") if r["policy"]=="first" and r["stage"]=="match"]
+        self.assertEqual(sum(float(r["wait"]) for r in log),487)
+        for r in log:
+            self.assertEqual(float(r["latency"])-float(r["wait"]),
+                             float(data[int(r["task_id"])-1]["online_first"]))
+
+    def test_half_up_and_holdout_results(self):
+        data = tables.output("queue")
+        fixed = {r["policy"]:r for r in data["grid"] if r["gap"]==4 and r["staff"]==2}
+        self.assertEqual([tables.number(fixed[k]["p99"]) for k in ("assist","direct","first")],
+                         ["107.52","270.12","87.05"])
+        self.assertEqual(tables.number(fixed["direct"]["load"],3),"0.928")
+        self.assertEqual(tables.number(data["holdout"][2]["p95"]),"106.24")
+        for group,counts in (("design",[2,5,8,7]),("holdout",[2,9,11,14])):
+            self.assertEqual([r["breaches"] for r in data[group][-4:]],counts)
+        self.assertEqual([tables.number(r["p99"]) for r in data["holdout"][-4:]],
+                         ["71.84","49.40","47.01","55.83"])
+
+    def test_full_precision_spatial(self):
+        decisions = rows("spatial_decisions")
+        for item in tables.output("spatial")["fixed"]:
+            current = {r["task_id"]:r for r in decisions if r["strategy"]==item["strategy"]}
+            live = [r for r in current.values() if r["rider"]]
+            self.assertAlmostEqual(sum(float(r["extra_km"]) for r in live),item["km"])
+            self.assertNotAlmostEqual(sum(round(float(r["extra_km"]),4) for r in live),item["km"])
+            self.assertEqual(auth.percentile([float(r["eta_min"]) for r in live],.95),item["eta95"])
 
     def test_paper_changes(self):
         src = (ROOT/"paper/main.tex").read_text("utf-8")
         self.assertEqual(tables.verify(src),[])
-        for cell in ("5.3055", "38.220", "3.25", "11.26", "91.919", "95.04", "988.45", "5.418"):
+        for cell in ("5.3055", "38.220", "3.25", "11.26", "91.919", "95.04", "988.45", "5.418", "5.6805", "107.52", "49.40", "4.094", "4.830", "0.4870"):
             self.assertIn(cell,src)
             self.assertTrue(tables.verify(src.replace(cell,"99.9")))
 

@@ -1,6 +1,7 @@
 """在相同的订单、坐标与确认抽签下，比较四种可解释指派规则。"""
 import json
 from statistics import mean, pstdev
+from math import fsum
 from authorization import ROOT, T, PP, write, percentile
 import dispatch_replay as dispatch
 
@@ -9,7 +10,7 @@ METHODS = ("near","extra","reserve","guard")
 
 def run(scene, seed, name, record=False):
     candidates = [] if record else None
-    rows, stats = dispatch.simulate(scene,strategy=name,evidence=candidates)
+    rows, stats = dispatch.simulate(scene,strategy=name,evidence=candidates,unrounded=True)
     final = {r["task_id"]:r for r in rows}
     live = [r for r in final.values() if r["rider"]]
     counts = [0]*100
@@ -18,7 +19,7 @@ def run(scene, seed, name, record=False):
     if len(live)!=stats["assigned"] or max(counts)>12 or any(r["eta_min"]>r["due_min"] for r in live):
         raise ValueError("不可行终态")
     summary = dict(seed=seed,strategy=name,assigned=len(live),held=stats["held"],
-                   km=sum(r["extra_km"] for r in live),eta95=percentile([r["eta_min"] for r in live],.95),
+                   km=fsum(r["extra_km"] for r in live),eta95=percentile([r["eta_min"] for r in live],.95),
                    load_sd=pstdev(counts),full=counts.count(12),
                    confirm=sum(r["confirmation"] in ("accepted","rejected") for r in rows))
     return summary,[dict(strategy=name,**r,revoked_by_event=r.get("revoked","")) for r in rows] if record else [],candidates
@@ -44,6 +45,7 @@ def main():
     for name in METHODS:
         items = [r for r in data[4:] if r["strategy"]==name]
         values = {k:mean(r[k] for r in items) for k in ("assigned","held","km","eta95","load_sd","full","confirm")}
+        values["km_per_assigned"] = values["km"]/values["assigned"]
         diffs = [r["assigned"]-e["assigned"] for r,e in zip(items,extra,strict=True)]
         result["new"].append(dict(strategy=name,**values,
                                   second_diff=mean(diffs[30:]), first_diff=mean(diffs[:30]),more=sum(d>0 for d in diffs),
