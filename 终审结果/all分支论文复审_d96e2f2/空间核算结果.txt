@@ -1,0 +1,16 @@
+{'seed': 20261127, 'method': 'near', 'assigned': 988, 'km': 536.448119226207, 'eta95': 68.23256412635406, 'load_sd': 2.1273457640919586, 'replans': 38, 'skipped': 0, 'ids': '', 'rescued': 0, 'held_after_replan': 1, 'retry_assigned': 988, 'retry_km': 536.448119226207, 'retry_rescued': 0}
+{'seed': 20261127, 'method': 'extra', 'assigned': 991, 'km': 491.027246462715, 'eta95': 66.56811205773685, 'load_sd': 2.1311733857197073, 'replans': 38, 'skipped': 0, 'ids': '', 'rescued': 0, 'held_after_replan': 0, 'retry_assigned': 991, 'retry_km': 491.027246462715, 'retry_rescued': 0}
+{'seed': 20261127, 'method': 'reserve', 'assigned': 983, 'km': 483.77472097156607, 'eta95': 62.376090245683734, 'load_sd': 1.4426018161641139, 'replans': 37, 'skipped': 1, 'ids': '869', 'rescued': 0, 'held_after_replan': 0, 'retry_assigned': 983, 'retry_km': 483.77472097156607, 'retry_rescued': 0}
+{'seed': 20261127, 'method': 'guard', 'assigned': 987, 'km': 643.3896744631312, 'eta95': 75.15041006031035, 'load_sd': 2.4805442951094423, 'replans': 37, 'skipped': 1, 'ids': '869', 'rescued': 0, 'held_after_replan': 0, 'retry_assigned': 988, 'retry_km': 644.0157865992569, 'retry_rescued': 1}
+near 未触发数 28 涉及场景 24 均获派、重试均获派、原里程、重试里程 988.166667 988.35 545.020069 545.216713
+0 相对extra获派数差 -0.1
+30 相对extra获派数差 -0.4666666666666667
+extra 未触发数 32 涉及场景 28 均获派、重试均获派、原里程、重试里程 988.45 988.766667 489.152925 489.392443
+0 相对extra获派数差 0
+30 相对extra获派数差 0
+reserve 未触发数 54 涉及场景 44 均获派、重试均获派、原里程、重试里程 980 980.233333 483.239761 483.424209
+0 相对extra获派数差 -8.133333333333333
+30 相对extra获派数差 -8.766666666666667
+guard 未触发数 38 涉及场景 31 均获派、重试均获派、原里程、重试里程 985.05 985.366667 626.217255 626.301141
+0 相对extra获派数差 -2.7666666666666666
+30 相对extra获派数差 -4.033333333333333

@@ -1,0 +1,12 @@
+常规原人工 449 {'baseline': Decimal('5388.0'), 'actual': Decimal('2923.5'), 'saving': Decimal('2464.5'), 'fallback': 30}
+常规原引擎 469 {'baseline': Decimal('938.0'), 'actual': Decimal('3628.5'), 'saving': Decimal('-2690.5'), 'fallback': 39}
+常规合并 918 {'baseline': Decimal('6326.0'), 'actual': Decimal('6552.0'), 'saving': Decimal('-226.0'), 'fallback': 69}
+已知异常 80 {'baseline': Decimal('960.0'), 'actual': Decimal('120.0'), 'saving': Decimal('840.0'), 'fallback': 0}
+高价值 2 {'baseline': Decimal('24.0'), 'actual': Decimal('23.0'), 'saving': Decimal('1.0'), 'fallback': 0}
+总计 1000 {'baseline': Decimal('7310.0'), 'actual': Decimal('6695.0'), 'saving': Decimal('615.0'), 'fallback': 69}
+legacy 全批变慢 47 常规变慢 424 全批严格变快但常规变慢 377 常规持平 0 常规批内单均节时的均值 0.1641067538126361655773420479
+split 全批变慢 45 常规变慢 343 全批严格变快但常规变慢 297 常规持平 0 常规批内单均节时的均值 0.2515516793022509993522474439
+new 负荷>0.85 0 负荷>1 0 p99>90 48 p95>90 0
+p90 负荷>0.85 0 负荷>1 0 p99>90 89 p95>90 0
+cost120 负荷>0.85 47 负荷>1 5 p99>90 100 p95>90 0
+gap8 负荷>0.85 0 负荷>1 0 p99>90 0 p95>90 0

@@ -1,0 +1,277 @@
+全部 79 项与发布清单一致
+
+>>> sim/params.py
+参数条数: 26   假设数: 14
+自检: 通过
+
+>>> tools/run_all.py
+==============================================================
+种子 20261127 ｜ 样本 1000 单 ｜ 异常 80 单 ｜ 高价值 2 单
+--------------------------------------------------------------
+指标 ｜ 现状 ｜ 重塑 ｜ 变化
+首次匹配（秒） ｜ 7.310 ｜ 1.520 ｜ -79.2%
+累计匹配（秒） ｜ 7.310 ｜ 6.695 ｜ -8.4%
+异常周期（秒） ｜ 60.000 ｜ 27.750 ｜ -53.8%
+人工介入率 ｜ 53.10% ｜ 15.10% ｜ -71.6%
+回退率 7.52% 上限 10%
+已生成 docs/五指标表.md、output/metrics.json、logs/*.csv
+
+>>> tools/sensitivity.py
+A=9 B=9 C=3 D=3 单种子临界=0.9 复核准确率档数=4
+回退率 3.70%–9.59%｜匹配降幅 66.7%–85.1%
+已生成 docs/敏感性分析.md、output/sensitivity.json
+
+>>> tools/audit_controls.py
+{
+  "current": {
+    "n": 1000,
+    "cumulative_sec": 6.93,
+    "new_engine": 38,
+    "new_fallback": 0
+  },
+  "reshaped": {
+    "n": 1000,
+    "cumulative_sec": 7.22,
+    "new_engine": 0,
+    "new_fallback": 7
+  },
+  "joint_anomaly_sec": {
+    "current": 30.0,
+    "reshaped": 50.5
+  },
+  "delayed_tasks": 80,
+  "manual_added": {
+    "fallback_takeover": 39
+  },
+  "type_means_sec": {
+    "addr_change": 26.36842105263158,
+    "no_answer": 29.543478260869566,
+    "reject": 28.342105263157894
+  },
+  "takeover_120_cumulative_sec": 9.8,
+  "joint_fast_baseline_sec": 3.989,
+  "same_weather_cumulative_sec": {
+    "forced_sec": 75,
+    "affected_tasks": 80,
+    "current": 12.77,
+    "reshaped": 12.34
+  }
+}
+
+>>> tools/paired_trials.py
+{
+  "transitions": {
+    "legacy": {
+      "neither": 616,
+      "became_slower": 337,
+      "ceased_slower": 0,
+      "both": 47
+    },
+    "split": {
+      "neither": 626,
+      "became_slower": 329,
+      "ceased_slower": 0,
+      "both": 45
+    }
+  },
+  "legacy_early": {
+    "n": 1000,
+    "baseline": 7.31,
+    "mean": 6.343925,
+    "slower": 47,
+    "exceed": 1,
+    "slower_passing": 46
+  },
+  "legacy_late": {
+    "n": 1000,
+    "baseline": 6.93,
+    "mean": 6.77135,
+    "slower": 384,
+    "exceed": 1,
+    "slower_passing": 383
+  },
+  "split_early": {
+    "n": 1000,
+    "baseline": 7.41123,
+    "mean": 6.39556,
+    "slower": 45,
+    "exceed": 0,
+    "slower_passing": 45
+  },
+  "split_late": {
+    "n": 1000,
+    "baseline": 7.01665,
+    "mean": 6.81151,
+    "slower": 374,
+    "exceed": 0,
+    "slower_passing": 374
+  },
+  "grid": [
+    {
+      "accuracy": 0.9,
+      "den": 918,
+      "fallback": 88,
+      "over": false,
+      "baseline": 7.31,
+      "cumulative": 8.12,
+      "slower": true
+    },
+    {
+      "accuracy": 0.91,
+      "den": 918,
+      "fallback": 81,
+      "over": false,
+      "baseline": 7.31,
+      "cumulative": 7.595,
+      "slower": true
+    },
+    {
+      "accuracy": 0.93,
+      "den": 918,
+      "fallback": 69,
+      "over": false,
+      "baseline": 7.31,
+      "cumulative": 6.695,
+      "slower": false
+    },
+    {
+      "accuracy": 0.97,
+      "den": 918,
+      "fallback": 34,
+      "over": false,
+      "baseline": 7.31,
+      "cumulative": 4.07,
+      "slower": false
+    }
+  ],
+  "confirm_all": {
+    "changed": 918,
+    "rejected": 163,
+    "cumulative": 22.925,
+    "intervention": 1.0,
+    "fallback_rate": null
+  }
+}
+
+>>> prototype/dispatch_replay.py
+{'n': 1000, 'assigned': 991, 'held': 9, 'events': 1038, 'held_reasons': {'deadline': 8, 'rejected_no_alternative': 1}, 'capacity': 12, 'max_load': 12, 'replans': 38, 'boundaries': {'B0': 919, 'B1': 2, 'B2': 22, 'B4': 58, 'B6': 37}, 'capacity_one': {'n': 1000, 'assigned': 100, 'held': 900, 'events': 1005, 'held_reasons': {'at_capacity': 900}, 'capacity': 1, 'max_load': 1, 'replans': 5, 'boundaries': {'B0': 96, 'B1': 2, 'B2': 899, 'B4': 5, 'B6': 3}}}
+
+>>> tools/authorization.py
+{'n': 1000, 'hits': 507, 'baseline': 6.93, 'direct': 7.22, 'direct_den': 998, 'direct_fallback': 76, 'direct_over': False, 'direct_slower': True, 'first': 5.3055, 'first_den': 491, 'first_fallback': 34, 'first_over': False, 'first_slower': False, 'direct_p95': 76.5, 'direct_p99': 76.5, 'first_p95': 3.5, 'first_p99': 78.5} {'baseline': 7.01665, 'direct': {'mean': 6.81151, 'slower': 374, 'over': 0, 'delta': -0.20514, 'p05': -1.1899999999999995, 'p95': 0.8050000000000006}, 'first': {'mean': 5.4607105, 'slower': 1, 'over': 9, 'delta': -1.5559395, 'p05': -2.2815499999999997, 'p95': -0.8493999999999998}} {'baseline': 7.01665, 'direct': {'mean': 6.81151, 'slower': 374, 'over': 0, 'delta': -0.20514, 'p05': -1.1899999999999995, 'p95': 0.8050000000000006}, 'first': {'mean': 5.4175855, 'slower': 0, 'over': 1, 'delta': -1.5990644999999999, 'p05': -2.3145, 'p95': -0.9063249999999995}}
+
+>>> tools/queue_study.py
+设计组选择 first 留出组 [('current', 186.96, 0), ('assist', 16.549, 0), ('direct', 12.604, 0), ('first', 5.978, 0), ('free', 6.637, 2), ('gate5', 7.328, 9), ('gate15', 8.648, 11), ('gate30', 10.616, 14)]
+
+>>> tools/spatial_study.py
+{'fixed': [{'seed': 20261127, 'strategy': 'near', 'assigned': 988, 'held': 12, 'km': 536.448119226207, 'eta95': 68.23256412635406, 'load_sd': 2.1273457640919586, 'full': 36, 'confirm': 108}, {'seed': 20261127, 'strategy': 'extra', 'assigned': 991, 'held': 9, 'km': 491.027246462715, 'eta95': 66.56811205773685, 'load_sd': 2.1311733857197073, 'full': 38, 'confirm': 111}, {'seed': 20261127, 'strategy': 'reserve', 'assigned': 983, 'held': 17, 'km': 483.77472097156607, 'eta95': 62.37609024568375, 'load_sd': 1.4426018161641139, 'full': 14, 'confirm': 109}, {'seed': 20261127, 'strategy': 'guard', 'assigned': 987, 'held': 13, 'km': 643.3896744631312, 'eta95': 75.15041006031035, 'load_sd': 2.4805442951094423, 'full': 49, 'confirm': 123}], 'new': [{'strategy': 'near', 'assigned': 988.1666666666666, 'held': 11.833333333333334, 'km': 545.0200689301025, 'eta95': 68.28485722609317, 'load_sd': 2.0861487145008555, 'full': 34.11666666666667, 'confirm': 109.51666666666667, 'km_per_assigned': 0.551546704938542, 'second_diff': -0.4666666666666667, 'first_diff': -0.1, 'more': 22, 'same': 9, 'less': 29}, {'strategy': 'extra', 'assigned': 988.45, 'held': 11.55, 'km': 489.15292547354454, 'eta95': 66.84444089893988, 'load_sd': 2.1704302965882447, 'full': 36.25, 'confirm': 107.83333333333333, 'km_per_assigned': 0.4948686584789767, 'second_diff': 0, 'first_diff': 0, 'more': 0, 'same': 60, 'less': 0}, {'strategy': 'reserve', 'assigned': 980, 'held': 20, 'km': 483.23976145510795, 'eta95': 62.4594131208218, 'load_sd': 1.3960271269383662, 'full': 12, 'confirm': 106.45, 'km_per_assigned': 0.4931017974031714, 'second_diff': -8.766666666666667, 'first_diff': -8.133333333333333, 'more': 0, 'same': 0, 'less': 60}, {'strategy': 'guard', 'assigned': 985.05, 'held': 14.95, 'km': 626.2172554754299, 'eta95': 74.34190656783426, 'load_sd': 2.4426552741511207, 'full': 48.63333333333333, 'confirm': 122.65, 'km_per_assigned': 0.6357212887421246, 'second_diff': -4.033333333333333, 'first_diff': -2.7666666666666666, 'more': 9, 'same': 5, 'less': 46}]}
+
+>>> tools/gen_param_table.py
+已生成: D:\顺丰杯\all论文复审_d96e2f2\dispatch-cy5x2n_k\docs\参数取值决策表.md
+参数 26 条，自检 通过
+
+>>> tools/gen_log_examples.py
+已更新示例块: D:\顺丰杯\all论文复审_d96e2f2\dispatch-cy5x2n_k\docs\日志字段规范_v2.md
+端到端比对: 通过（CSV 时间戳、计数、累计周期与分位数 = metrics.json）
+
+>>> tools/make_figures.py
+已生成: D:\顺丰杯\all论文复审_d96e2f2\dispatch-cy5x2n_k\paper\figures\fig1_decision_chain.pdf
+已生成: D:\顺丰杯\all论文复审_d96e2f2\dispatch-cy5x2n_k\paper\figures\fig2_metrics.pdf
+
+>>> tools/build_paper.py
+note: Running TeX ...
+Fontconfig error: Cannot load default config file: No such file: (null)
+warning: accessing absolute path `C:/WINDOWS/fonts\timesi.ttf`; build may not be reproducible in other environments
+warning: accessing absolute path `C:/WINDOWS/fonts\timesbd.ttf`; build may not be reproducible in other environments
+warning: accessing absolute path `C:/WINDOWS/fonts\times.ttf`; build may not be reproducible in other environments
+warning: accessing absolute path `C:/WINDOWS/fonts\timesbi.ttf`; build may not be reproducible in other environments
+warning: accessing absolute path `C:/WINDOWS/fonts\simfang.ttf`; build may not be reproducible in other environments
+note: Rerunning TeX because "main.aux" changed ...
+note: Rerunning TeX because "main.aux" changed ...
+note: Running xdvipdfmx ...
+note: Writing `main.log` (25.458984375 KiB)
+note: Writing `main.pdf` (519.689453125 KiB)
+note: Skipped writing 2 intermediate files (use --keep-intermediates to keep them)
+paper/main.pdf 共 18 页，正文及附录 16 页，指标、配对结果和处置摘录核对通过。
+
+>>> tools/test_audit.py
+test_all_rejected (__main__.AuditTests.test_all_rejected) ... ok
+test_bad_logs (__main__.AuditTests.test_bad_logs) ... ok
+test_circuit_clock (__main__.AuditTests.test_circuit_clock) ... ok
+test_counterfactual_and_recovery (__main__.AuditTests.test_counterfactual_and_recovery) ... ok
+test_default_measurements (__main__.AuditTests.test_default_measurements) ... ok
+test_demo_and_configuration (__main__.AuditTests.test_demo_and_configuration) ... ok
+test_empty_and_sparse_reports (__main__.AuditTests.test_empty_and_sparse_reports) ... ok
+test_paper_guard (__main__.AuditTests.test_paper_guard) ... ok
+test_small_sensitivity (__main__.AuditTests.test_small_sensitivity) ... ok
+test_weather (__main__.AuditTests.test_weather) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 1.701s
+
+OK
+
+>>> tools/test_revision.py
+test_control_and_random_streams (__main__.RevisionTest.test_control_and_random_streams) ... ok
+test_feasibility (__main__.RevisionTest.test_feasibility) ... ok
+test_no_anomaly_or_empty (__main__.RevisionTest.test_no_anomaly_or_empty) ... ok
+test_paper_cells_and_prose (__main__.RevisionTest.test_paper_cells_and_prose) ... ok
+test_precision (__main__.RevisionTest.test_precision) ... ok
+test_saved_scenarios (__main__.RevisionTest.test_saved_scenarios) ... ok
+test_seed4_and_no_grid_solution (__main__.RevisionTest.test_seed4_and_no_grid_solution) ... ok
+test_tamper (__main__.RevisionTest.test_tamper) ... ok
+test_valid_scenarios (__main__.RevisionTest.test_valid_scenarios) ... ok
+test_weather_and_stale_files (__main__.RevisionTest.test_weather_and_stale_files) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 3.489s
+
+OK
+
+>>> tools/test_delivery.py
+test_action_cells (__main__.AuditCases.test_action_cells) ... ok
+test_capacity_invariance (__main__.AuditCases.test_capacity_invariance) ... ok
+test_empty_and_duplicate (__main__.AuditCases.test_empty_and_duplicate) ... ok
+test_filters_and_rejections (__main__.AuditCases.test_filters_and_rejections) ... ok
+test_seed_pairs (__main__.AuditCases.test_seed_pairs) ... ok
+test_atomic_replace_failure (__main__.DeliveryCases.test_atomic_replace_failure) ... ok
+test_changed_rider (__main__.DeliveryCases.test_changed_rider) ... ok
+test_changed_trial (__main__.DeliveryCases.test_changed_trial) ... ok
+test_drafts_excluded (__main__.DeliveryCases.test_drafts_excluded) ... ok
+test_mid_write_failure (__main__.DeliveryCases.test_mid_write_failure) ... ok
+test_old_pdf (__main__.DeliveryCases.test_old_pdf) ... ok
+test_same_page_count_wrong_pdf (__main__.DeliveryCases.test_same_page_count_wrong_pdf) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 3.481s
+
+OK
+
+>>> tools/test_studies.py
+test_chronological_order (__main__.Study.test_chronological_order) ... ok
+test_counterexample (__main__.Study.test_counterexample) ... ok
+test_full_precision_spatial (__main__.Study.test_full_precision_spatial) ... ok
+test_half_up_and_holdout_results (__main__.Study.test_half_up_and_holdout_results) ... ok
+test_hidden_approval_does_not_change_task_four (__main__.Study.test_hidden_approval_does_not_change_task_four) ... ok
+test_nested_and_general_union (__main__.Study.test_nested_and_general_union) ... ok
+test_no_future_initial_access (__main__.Study.test_no_future_initial_access) ... ok
+test_old_trace_preserved (__main__.Study.test_old_trace_preserved) ... ok
+test_paired (__main__.Study.test_paired) ... ok
+test_paper_changes (__main__.Study.test_paper_changes) ... ok
+test_policy_selection (__main__.Study.test_policy_selection) ... ok
+test_queue_fcfs (__main__.Study.test_queue_fcfs) ... ok
+test_reveal_at_decision_time (__main__.Study.test_reveal_at_decision_time) ... ok
+test_risk_independent (__main__.Study.test_risk_independent) ... ok
+test_scores (__main__.Study.test_scores) ... ok
+test_spatial_pairs (__main__.Study.test_spatial_pairs) ... ok
+test_time_decomposition (__main__.Study.test_time_decomposition) ... ok
+test_tiny_queue (__main__.Study.test_tiny_queue) ... ok
+test_unstarted_review_does_not_leak (__main__.Study.test_unstarted_review_does_not_leak) ... ok
+test_visible_prefix (__main__.Study.test_visible_prefix) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 0.823s
+
+OK
+复现完成，见 logs/ 与 output/。
+79 files + manifest.json, 18 pages. PDF SHA256 650f5458184d812d79c14fbe9b05e1d2633b3bef005fc28f7d1d099d37f04ccc
+全部 79 项与发布清单一致
