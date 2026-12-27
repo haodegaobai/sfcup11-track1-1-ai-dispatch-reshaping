@@ -2,6 +2,8 @@
 *.md text eol=lf
 *.tex text eol=lf
 *.json text eol=lf
+*.cls text eol=lf
+*.txt text eol=lf
 *.csv -text -whitespace
 *.pdf binary
 *.zip binary
